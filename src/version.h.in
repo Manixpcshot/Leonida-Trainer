@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Configured by CMake from project(VERSION) into build/gen/version.h; edit CMakeLists.txt, not the copy.
+#pragma once
+
+#define NEONDRIVE_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define NEONDRIVE_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define NEONDRIVE_VERSION_PATCH @PROJECT_VERSION_PATCH@
+#define NEONDRIVE_VERSION_STRING "@PROJECT_VERSION@@NEONDRIVE_VERSION_SUFFIX@"
+
+#define NEONDRIVE_ICON "@PROJECT_SOURCE_DIR@/assets/app.ico"
+#define NEONDRIVE_COMPANY "Manixpcshot"
+#define NEONDRIVE_PRODUCT "@PROJECT_NAME@"
