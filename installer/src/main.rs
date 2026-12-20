@@ -578,8 +578,12 @@ impl App {
         let card_w = area.width().min(800.0).max(320.0);
         let inner_w = card_w - 64.0;
         let hint_font = body(14.5);
+        self.target = inspect(&self.path);
+        let (caption, caption_color) = self.path_caption();
+        let caption_font = mono(12.5);
         let title_font;
         let hint_h;
+        let caption_h;
         {
             let p = ui.painter();
             title_font = fit_font(
@@ -591,10 +595,10 @@ impl App {
                 inner_w,
             );
             hint_h = measure(&p, HINT, hint_font.clone(), inner_w);
+            caption_h = measure(&p, &caption, caption_font.clone(), inner_w);
         }
         let button_h = 46.0;
-        let caption_h = 38.0;
-        let card_h = 28.0 + 30.0 + 12.0 + hint_h + 20.0 + 46.0 + 12.0 + caption_h + 20.0 + button_h + 28.0;
+        let card_h = 28.0 + 30.0 + 12.0 + hint_h + 18.0 + 46.0 + 10.0 + caption_h + 22.0 + button_h + 28.0;
         let card_rect = Rect::from_center_size(
             area.center(),
             Vec2::new(card_w, card_h.min(area.height())),
@@ -628,27 +632,25 @@ impl App {
                 160.0,
             );
         }
-        y += 20.0;
+        y += 18.0;
 
         let field_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), 46.0));
         field(ui, field_rect, &mut self.path);
         self.target = inspect(&self.path);
-        y += 46.0 + 12.0;
-
-        let (caption, caption_color) = self.path_caption();
+        y += 46.0 + 10.0;
         {
             let p = ui.painter();
             draw_wrapped(
                 &p,
                 Pos2::new(inner.left(), y),
                 &caption,
-                mono(12.5),
+                caption_font,
                 caption_color,
                 inner.width(),
                 caption_h,
             );
         }
-        y += caption_h + 20.0;
+        y += caption_h + 22.0;
 
         let cont = Rect::from_min_size(
             Pos2::new(inner.right() - 210.0, y),
@@ -690,13 +692,30 @@ impl App {
         );
         self.target_card(ui, left);
 
-        let available = (right.height() - gap).max(120.0);
-        let floor = (available * 0.35).min(200.0);
-        let offline_h = (available * 0.46).clamp(floor, (available - floor).max(floor));
+        // Two content-sized cards, and whatever is left goes to the "after install" card.
+        let mut offline_h = 176.0;
+        let mut online_h = 216.0;
+        let mut next_h = right.height() - gap * 2.0 - offline_h - online_h;
+        if next_h < 110.0 {
+            let available = (right.height() - gap).max(240.0);
+            offline_h = available * 0.46;
+            online_h = available - offline_h;
+            next_h = 0.0;
+        }
         let offline = Rect::from_min_size(right.min, Vec2::new(right.width(), offline_h));
-        let online = Rect::from_min_max(Pos2::new(right.left(), offline.bottom() + gap), right.max);
+        let online = Rect::from_min_size(
+            Pos2::new(right.left(), offline.bottom() + gap),
+            Vec2::new(right.width(), online_h),
+        );
         self.offline_card(ui, offline);
         self.online_card(ui, online);
+        if next_h > 0.0 {
+            let next = Rect::from_min_max(
+                Pos2::new(right.left(), online.bottom() + gap),
+                Pos2::new(right.right(), online.bottom() + gap + next_h),
+            );
+            self.next_card(ui, next);
+        }
     }
 
     fn target_card(&mut self, ui: &mut egui::Ui, rect: Rect) {
@@ -920,6 +939,45 @@ impl App {
         let can_install = self.release.is_some() && !self.busy;
         if button(ui, go, "DOWNLOAD & INSTALL", PINK, can_install, true) {
             self.install_online(ui.ctx());
+        }
+    }
+
+    fn next_card(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        let inner = rect.shrink2(Vec2::new(24.0, 20.0));
+        let mut y = inner.top();
+        {
+            let p = ui.painter();
+            card(&p, rect, GOOD);
+            p.text(
+                Pos2::new(inner.left(), y),
+                Align2::LEFT_TOP,
+                "AFTER INSTALL",
+                display(13.0),
+                Color32::WHITE,
+            );
+        }
+        y += 26.0;
+        let steps = [
+            "1  start the game through Vodka",
+            "2  press F7 in game to open the menu",
+            "3  settings: %LOCALAPPDATA%\\Leonida Trainer\\",
+        ];
+        for step in steps {
+            let p = ui.painter();
+            let room = (inner.bottom() - 44.0 - y).max(0.0);
+            if room < 14.0 {
+                break;
+            }
+            y += draw_wrapped(&p, Pos2::new(inner.left(), y), step, mono(12.0), DIM, inner.width(), room) + 6.0;
+        }
+        let open = Rect::from_min_size(
+            Pos2::new(inner.left(), inner.bottom() - 34.0),
+            Vec2::new(160.0, 34.0),
+        );
+        if button(ui, open, "OPEN FOLDER", CYAN, !self.path.trim().is_empty(), false) {
+            let _ = std::process::Command::new("explorer")
+                .arg(self.path.trim())
+                .spawn();
         }
     }
 }

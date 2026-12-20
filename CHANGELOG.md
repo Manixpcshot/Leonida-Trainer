@@ -3,6 +3,23 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.1.1] - 2026-12-20
+
+Setup UI pass: nothing overlaps and the screens read top to bottom.
+
+### Fixed
+- Long paths, two-line hints and the log could run into the buttons; every screen now uses a
+  measured flow (galley heights and wrap widths), buttons auto-shrink their label and sit on the
+  card's bottom edge, and the hint text is trimmed to the room left above them.
+- Footer status line shrinks instead of colliding with the credit line.
+
+### Changed
+- Tidier cards: glass field with a vertically centred input and hint, status rows with coloured
+  dots for the ASI loader and the VC++ runtime, version chips on the card titles, a dedicated
+  **After install** card with the three next steps and **Open folder**.
+- Larger default window (1120x780) with a safe layout at the minimum size.
+- Banner tagline no longer pins a version string.
+
 ## [1.1.0] - 2026-12-20
 
 The project is now **Leonida Trainer**: new name, new artwork, a Rust setup and a glass overlay.
