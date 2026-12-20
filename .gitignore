@@ -1,0 +1,11 @@
+build/
+dist/
+.vs/
+out/
+*.user
+*.suo
+*.pdb
+*.obj
+*.lib
+NeonDrive.ini
+NeonDriveWaypoints.ini
