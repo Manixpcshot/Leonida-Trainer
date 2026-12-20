@@ -68,6 +68,9 @@ Ultimate ASI Loader and drop `dinput8.dll` in for you.
   <img src="docs/images/setup-pick.png" alt="Setup: choosing the Vodka launcher folder" width="49%">
   <img src="docs/images/setup-main.png" alt="Setup: offline and online install" width="49%">
 </p>
+<p align="center">
+  <img src="docs/images/setup-mods.png" alt="Setup: community mods tab" width="70%">
+</p>
 
 *Setup screens (layout preview).*
 
@@ -150,7 +153,13 @@ Copy-Item build/Release/LeonidaTrainer.asi installer/assets/ -Force
 "1.1.0" | Set-Content installer/assets/payload_version.txt
 cargo build --release --manifest-path installer/Cargo.toml
 .\package_release.ps1 -SetupExe installer/target/release/leonida-trainer-setup.exe
-``` The artwork (banner, logo, icon) is regenerated with `python tools/make_assets.py` (Pillow) — pass `--name` / `--subtitle` to restyle it. Design notes are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the continuous build runs in [.github/workflows/build.yml](.github/workflows/build.yml).
+```
+
+The artwork (banner, logo, icon) is regenerated with `python tools/make_assets.py` (Pillow) — pass
+`--name` / `--subtitle` to restyle it. The setup layout previews in `docs/images/` come from
+`python tools/preview_setup.py`, which mirrors the egui geometry in `installer/src/main.rs` and warns
+about overlapping or clipped text. Design notes are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+and the continuous build runs in [.github/workflows/build.yml](.github/workflows/build.yml).
 
 ## Releases
 

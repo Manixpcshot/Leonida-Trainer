@@ -200,7 +200,7 @@ const MODS: [ModEntry; 4] = [
         mode: ModMode::ManualInstaller,
         blurb: "Real badges on cars and steering wheels plus 149 real vehicle names in 13 languages.",
         note: "245 MB zip · runs its own Installer.bat · needs ~3 GB free",
-        key: "-",
+        key: "Installer.bat",
     },
     ModEntry {
         name: "Persistent Bodyguard",
@@ -214,6 +214,13 @@ const MODS: [ModEntry; 4] = [
         key: "F3",
     },
 ];
+
+impl ModEntry {
+    /// Mods that carry their own installer: the setup unpacks them and opens the folder.
+    fn manual_install(&self) -> bool {
+        matches!(self.mode, ModMode::ManualInstaller)
+    }
+}
 
 #[derive(Clone, PartialEq, Eq)]
 enum Phase {
@@ -1239,8 +1246,8 @@ impl App {
         );
         self.target_card(ui, left);
 
-        let mut offline_h = 180.0;
-        let mut online_h = 218.0;
+        let mut offline_h = 172.0;
+        let mut online_h = 186.0;
         let mut next_h = right.height() - gap * 2.0 - offline_h - online_h;
         if next_h < 116.0 {
             let available = (right.height() - gap).max(240.0);
@@ -1346,7 +1353,8 @@ impl App {
                 Pos2::new(inner.right(), inner.bottom()),
             ));
             let shown: Vec<&String> = self.log.iter().rev().take(max_lines).collect();
-            let mut ly = lines_top + line_h * 0.5;
+            let mut ly =
+                inner.bottom() - line_h * (shown.len() as f32 - 0.5).max(0.0);
             for line in shown.iter().rev() {
                 let text: &str = line.as_str();
                 let font = fit_font(&clip, text, mono_family(), 11.5, 8.5, inner.width());
@@ -1448,32 +1456,38 @@ impl App {
 
     fn next_card(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let inner = rect.shrink2(Vec2::new(24.0, 20.0));
-        let mut y = inner.top() + 12.0;
+        let open = Rect::from_min_size(
+            Pos2::new(inner.right() - 168.0, inner.top()),
+            Vec2::new(168.0, 32.0),
+        );
         {
             let p = ui.painter();
             card(&p, rect, GOOD);
-            line_at(&p, inner.left(), y, "AFTER INSTALL", display(13.0), Color32::WHITE);
+            line_at(
+                &p,
+                inner.left(),
+                inner.top() + 16.0,
+                "AFTER INSTALL",
+                display(13.0),
+                Color32::WHITE,
+            );
         }
-        y += 26.0;
+        if button(ui, open, "OPEN FOLDER", CYAN, !self.path.trim().is_empty(), false) {
+            let _ = std::process::Command::new("explorer").arg(self.path.trim()).spawn();
+        }
         let steps = [
             "1   start the game through Vodka",
             "2   press F7 in game to open the trainer",
             "3   settings: %LOCALAPPDATA%\\Leonida Trainer\\",
         ];
+        let mut y = inner.top() + 44.0;
+        let p = ui.painter();
         for step in steps {
-            let p = ui.painter();
-            let room = (inner.bottom() - 46.0 - y).max(0.0);
+            let room = inner.bottom() - y;
             if room < 16.0 {
                 break;
             }
-            y += paragraph(&p, inner.left(), y, step, mono(12.0), DIM, inner.width(), room) + 8.0;
-        }
-        let open = Rect::from_min_size(
-            Pos2::new(inner.left(), inner.bottom() - 34.0),
-            Vec2::new(168.0, 34.0),
-        );
-        if button(ui, open, "OPEN FOLDER", CYAN, !self.path.trim().is_empty(), false) {
-            let _ = std::process::Command::new("explorer").arg(self.path.trim()).spawn();
+            y += paragraph(&p, inner.left(), y, step, mono(12.0), DIM, inner.width(), room) + 7.0;
         }
     }
 
@@ -1528,11 +1542,18 @@ impl App {
             {
                 let p = ui.painter();
                 let room = (inner.bottom() - 96.0 - y).max(0.0);
-                y += paragraph(&p, inner.left(), y, entry.blurb, body(13.5), DIM, inner.width(), room) + 8.0;
+                y += paragraph(&p, inner.left(), y, entry.blurb, body(14.0), DIM, inner.width(), room) + 9.0;
                 let room = (inner.bottom() - 92.0 - y).max(0.0);
                 if room > 18.0 {
-                    paragraph(&p, inner.left(), y, entry.note, mono(11.5), FAINT, inner.width(), room);
+                    paragraph(&p, inner.left(), y, entry.note, mono(12.0), FAINT, inner.width(), room);
                 }
+                p.line_segment(
+                    [
+                        Pos2::new(inner.left(), inner.bottom() - 54.0),
+                        Pos2::new(inner.right(), inner.bottom() - 54.0),
+                    ],
+                    Stroke::new(1.0, Color32::from_white_alpha(18)),
+                );
             }
             // status line + actions
             let status_font = mono(11.5);
@@ -1546,9 +1567,16 @@ impl App {
                     Phase::Idle => ("waiting…".to_string(), FAINT),
                     Phase::Checking => ("checking GitHub…".to_string(), AMBER),
                     Phase::Ready => (
-                        format!("ready to install · {} opens it", entry.key),
+                        if entry.manual_install() {
+                            "ready · unpacks and opens its installer".to_string()
+                        } else {
+                            format!("ready to install · {} opens it", entry.key)
+                        },
                         GOOD,
                     ),
+                    Phase::Done if entry.manual_install() => {
+                        ("unpacked · run its installer".to_string(), GOOD)
+                    }
                     Phase::Working => ("downloading…".to_string(), AMBER),
                     Phase::Done => ("installed".to_string(), GOOD),
                     Phase::Failed => (state.message.clone(), BAD),
