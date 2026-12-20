@@ -71,6 +71,24 @@ Ultimate ASI Loader and drop `dinput8.dll` in for you.
 
 *Setup screens (layout preview).*
 
+**Self-update:** the setup checks this repository's releases when it opens and shows an **UPDATE**
+button in the tab bar when a newer build exists — it downloads it, swaps the exe after closing and
+restarts itself.
+
+### Community mods (Mods tab)
+
+Third-party mods are downloaded from their own GitHub releases and installed into your launcher
+folder; nothing is bundled and each mod stays under its author's license:
+
+| Mod | Author | What the setup does |
+|---|---|---|
+| [GrandTheftMenu](https://github.com/APOTHEKKER/GrandTheftMenu) | APOTHEKKER | Unpacks the `payload/` of the PC-XBOX zip into `mods/` (`GTM_Host.dll`, `GTM\plugins\GTM_PC.asi`). Open with `F5`. |
+| [Leonida Map Tracker](https://github.com/dimouch-design/Leonida-Map-Tracker) | Dimouch-Mod | Copies the zip's `mods/` (`.asi` + `LeonidaMap/`) into `mods/`. Needs ViceHook 0.10+ or VISE. Menu on `N`. |
+| [Real Car Logos](https://github.com/robin00795/gta6-real-car-logos) | robin00795 | Unpacks to `LeonidaTrainer-mods\RealCarLogos` and opens it: run its `Installer.bat` there (it rebuilds patches from your game, ~3 GB free). |
+| [Persistent Bodyguard](https://github.com/affifuddin-hazam/persistent-bodyguard) | affifuddin-hazam | Copies the zip's `mods/` into `mods/`. Needs ViceHook 0.10+. Menu on `F3`. |
+
+The mods tab greys out the two ViceHook mods until `mods\ViceHook.dll` exists.
+
 ### Zip + manual setup
 
 `LeonidaTrainer-v<version>-win64.zip` holds `LeonidaTrainer.asi` and the license files.

@@ -3,6 +3,29 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.2.0] - 2026-12-20
+
+Setup: self-update, a community mods tab, and a typography pass.
+
+### Added
+- **Launcher self-update:** the setup checks this project's releases on start; when a newer
+  `LeonidaTrainer-Setup` exists an **UPDATE** button appears in the tab bar. It downloads the new
+  exe next to the old one, swaps it after the app exits and restarts it.
+- **Mods tab** with four ready-to-install community mods, downloaded from their own GitHub
+  releases and unpacked the way each one documents:
+  - **GrandTheftMenu** (APOTHEKKER) — `payload/` → `mods/` (`GTM_Host.dll`, `GTM\plugins\GTM_PC.asi`), `F5` in game.
+  - **Leonida Map Tracker** (Dimouch-Mod) — `mods/` → `mods/`, needs ViceHook 0.10+ or VISE, `N` menu.
+  - **Real Car Logos** (robin00795) — unpacks and opens the folder for its own `Installer.bat`
+    (it builds patches from your game files, ~3 GB free).
+  - **Persistent Bodyguard** (affifuddin-hazam) — `mods/` → `mods/`, needs ViceHook 0.10+, `F3` menu.
+- ViceHook presence row on the install tab, so the two mods that need it can be checked at a glance.
+- Tab bar (INSTALL / MODS) and a footer/status line that never collides with the credit.
+
+### Changed
+- Typography pass on every setup screen: single-line text is centred in its row instead of being
+  top-aligned, sizes went up (body 15, mono 12.5-13, titles 15-26), spacing follows one rhythm, and
+  right-hand values are right-aligned, so labels, chips and buttons line up.
+
 ## [1.1.1] - 2026-12-20
 
 Setup UI pass: nothing overlaps and the screens read top to bottom.
