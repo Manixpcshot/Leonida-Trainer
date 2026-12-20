@@ -470,314 +470,456 @@ impl App {
 
     // ------------------------------------------------------------ drawing
 
-    fn header(&self, ui: &egui::Ui) {
+    fn header(&self, ui: &egui::Ui, rect: Rect) {
         let p = ui.painter();
-        let rect = ui.max_rect();
         p.rect_filled(
-            Rect::from_min_size(rect.min, Vec2::new(rect.width(), 104.0)),
+            Rect::from_min_size(rect.min, Vec2::new(rect.width(), HEADER_H)),
             0.0,
-            Color32::from_rgba_unmultiplied(10, 6, 18, 150),
+            Color32::from_rgba_unmultiplied(10, 6, 18, 165),
         );
         p.line_segment(
-            [Pos2::new(rect.min.x, 104.0), Pos2::new(rect.max.x, 104.0)],
-            Stroke::new(1.0, PINK.gamma_multiply(0.5)),
+            [
+                Pos2::new(rect.left(), HEADER_H),
+                Pos2::new(rect.right(), HEADER_H),
+            ],
+            Stroke::new(1.0, PINK.gamma_multiply(0.45)),
         );
         if let Some(logo) = &self.logo {
-            let box_ = Rect::from_min_size(Pos2::new(rect.min.x + 28.0, 20.0), Vec2::splat(64.0));
+            let box_ = Rect::from_min_size(Pos2::new(rect.left() + 26.0, 16.0), Vec2::splat(60.0));
             p.image(logo.id(), box_, uv_full(), Color32::WHITE);
         }
         p.text(
-            Pos2::new(rect.min.x + 108.0, 30.0),
+            Pos2::new(rect.left() + 100.0, 32.0),
             Align2::LEFT_CENTER,
             "LEONIDA TRAINER",
-            display(26.0),
+            display(25.0),
             Color32::WHITE,
         );
         p.text(
-            Pos2::new(rect.min.x + 108.0, 60.0),
+            Pos2::new(rect.left() + 100.0, 60.0),
             Align2::LEFT_CENTER,
-            "setup · offline + online · synthwave sandbox",
-            mono(15.0),
+            "setup · offline + online",
+            mono(13.0),
             CYAN,
         );
         p.text(
-            Pos2::new(rect.max.x - 28.0, 34.0),
+            Pos2::new(rect.right() - 26.0, 32.0),
             Align2::RIGHT_CENTER,
             format!("v{}", env!("CARGO_PKG_VERSION")),
-            mono(15.0),
+            mono(13.0),
             AMBER,
         );
         p.text(
-            Pos2::new(rect.max.x - 28.0, 58.0),
+            Pos2::new(rect.right() - 26.0, 56.0),
             Align2::RIGHT_CENTER,
-            format!("github.com/{REPO}"),
-            mono(13.0),
+            REPO,
+            mono(11.5),
             DIM,
         );
     }
 
-    fn footer(&self, ui: &egui::Ui) {
+    fn footer(&self, ui: &egui::Ui, rect: Rect) {
         let p = ui.painter();
-        let rect = ui.max_rect();
+        let y = rect.bottom() - 22.0;
+        p.line_segment(
+            [
+                Pos2::new(rect.left() + PAD, y - 14.0),
+                Pos2::new(rect.right() - PAD, y - 14.0),
+            ],
+            Stroke::new(1.0, Color32::from_white_alpha(16)),
+        );
+        let credit = "GPL-3.0 · overlay design based on PEVsufferer's VImenu";
+        let credit_font = mono(11.5);
+        let credit_w = measure(&p, credit, credit_font.clone(), f32::INFINITY);
         p.text(
-            Pos2::new(rect.min.x + 28.0, rect.max.y - 22.0),
+            Pos2::new(rect.right() - PAD, y),
+            Align2::RIGHT_CENTER,
+            credit,
+            credit_font,
+            DIM,
+        );
+        // The status line shrinks instead of running into the credit.
+        let room = (rect.width() - PAD * 2.0 - credit_w - 24.0).max(80.0);
+        let font = fit_font(&p, &self.status, mono_family(), 13.0, 9.5, room);
+        p.text(
+            Pos2::new(rect.left() + PAD, y),
             Align2::LEFT_CENTER,
             &self.status,
-            mono(14.0),
+            font,
             TEXT,
-        );
-        p.text(
-            Pos2::new(rect.max.x - 28.0, rect.max.y - 22.0),
-            Align2::RIGHT_CENTER,
-            "GPL-3.0 · original design by PEVsufferer (VImenu)",
-            mono(12.0),
-            DIM,
         );
     }
 
-    fn pick_screen(&mut self, ui: &mut egui::Ui) {
-        let rect = ui.max_rect();
-        let card = Rect::from_center_size(
-            Pos2::new(rect.center().x, rect.center().y - 10.0),
-            Vec2::new(760.0, 340.0),
-        );
-        glass(ui.painter(), card, PINK);
-        let p = ui.painter();
-        p.text(
-            Pos2::new(card.min.x + 32.0, card.min.y + 34.0),
-            Align2::LEFT_CENTER,
-            "Where is your Vodka launcher?",
-            display(21.0),
-            Color32::WHITE,
-        );
-        let hint = "Pick the folder that holds the game and your .asi loader (dinput8.dll, winmm.dll or \
-                    version.dll). The trainer is copied there and nothing else is touched.";
-        let galley = p.layout(hint.to_string(), body(15.0), DIM, card.width() - 64.0);
-        p.galley(Pos2::new(card.min.x + 32.0, card.min.y + 60.0), galley, DIM);
+    fn path_caption(&self) -> (String, Color32) {
+        if self.path.trim().is_empty() {
+            return ("Choose the folder to continue.".to_string(), DIM);
+        }
+        if !self.target.exists {
+            return ("That folder does not exist.".to_string(), BAD);
+        }
+        let (mut text, mut color) = match &self.target.loader {
+            Some(loader) => (format!("Folder ok · ASI loader: {loader}"), GOOD),
+            None => (
+                "Folder ok · no ASI loader yet (the next screen can install one)".to_string(),
+                AMBER,
+            ),
+        };
+        if self.target.exes == 0 {
+            text.push_str(" · no .exe found here");
+            color = AMBER;
+        }
+        (text, color)
+    }
 
-        let field = Rect::from_min_size(
-            Pos2::new(card.min.x + 32.0, card.min.y + 132.0),
-            Vec2::new(card.width() - 64.0, 44.0),
-        );
-        ui.scope(|ui| {
-            ui.visuals_mut().extreme_bg_color = INK;
-            ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::new(1.0, CYAN.gamma_multiply(0.5));
-            ui.put(
-                field,
-                egui::TextEdit::singleline(&mut self.path)
-                    .hint_text("C:\\Vodka\\launchers\\…")
-                    .font(mono(16.0))
-                    .margin(Vec2::new(12.0, 12.0)),
+    fn pick_screen(&mut self, ui: &mut egui::Ui, area: Rect) {
+        const HINT: &str = "Pick the folder that holds the game and its .asi loader (dinput8.dll, \
+                            winmm.dll or version.dll). The trainer is copied there and nothing else \
+                            is touched.";
+        let card_w = area.width().min(800.0).max(320.0);
+        let inner_w = card_w - 64.0;
+        let hint_font = body(14.5);
+        let title_font;
+        let hint_h;
+        {
+            let p = ui.painter();
+            title_font = fit_font(
+                &p,
+                "Where is your Vodka launcher?",
+                display_family(),
+                21.0,
+                13.0,
+                inner_w,
             );
-        });
-        self.target = inspect(&self.path);
+            hint_h = measure(&p, HINT, hint_font.clone(), inner_w);
+        }
+        let button_h = 46.0;
+        let caption_h = 38.0;
+        let card_h = 28.0 + 30.0 + 12.0 + hint_h + 20.0 + 46.0 + 12.0 + caption_h + 20.0 + button_h + 28.0;
+        let card_rect = Rect::from_center_size(
+            area.center(),
+            Vec2::new(card_w, card_h.min(area.height())),
+        );
+        let inner = Rect::from_min_max(
+            card_rect.min + Vec2::new(32.0, 26.0),
+            card_rect.max - Vec2::new(32.0, 26.0),
+        );
+        let mut y = inner.top();
+        {
+            let p = ui.painter();
+            card(&p, card_rect, PINK);
+            p.text(
+                Pos2::new(inner.left(), y),
+                Align2::LEFT_TOP,
+                "Where is your Vodka launcher?",
+                title_font,
+                Color32::WHITE,
+            );
+        }
+        y += 30.0 + 12.0;
+        {
+            let p = ui.painter();
+            y += draw_wrapped(
+                &p,
+                Pos2::new(inner.left(), y),
+                HINT,
+                hint_font,
+                DIM,
+                inner.width(),
+                160.0,
+            );
+        }
+        y += 20.0;
 
-        let browse = Rect::from_min_size(Pos2::new(field.max.x - 118.0, field.max.y + 12.0), Vec2::new(118.0, 38.0));
-        if glass_button(ui, browse, "BROWSE", CYAN, true) {
-            if let Some(dir) = rfd::FileDialog::new().set_title("Vodka launcher folder").pick_folder() {
+        let field_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), 46.0));
+        field(ui, field_rect, &mut self.path);
+        self.target = inspect(&self.path);
+        y += 46.0 + 12.0;
+
+        let (caption, caption_color) = self.path_caption();
+        {
+            let p = ui.painter();
+            draw_wrapped(
+                &p,
+                Pos2::new(inner.left(), y),
+                &caption,
+                mono(12.5),
+                caption_color,
+                inner.width(),
+                caption_h,
+            );
+        }
+        y += caption_h + 20.0;
+
+        let cont = Rect::from_min_size(
+            Pos2::new(inner.right() - 210.0, y),
+            Vec2::new(210.0, button_h),
+        );
+        let browse = Rect::from_min_size(
+            Pos2::new(cont.left() - 12.0 - 140.0, y),
+            Vec2::new(140.0, button_h),
+        );
+        if button(ui, browse, "BROWSE", CYAN, true, false) {
+            if let Some(dir) = rfd::FileDialog::new()
+                .set_title("Vodka launcher folder")
+                .pick_folder()
+            {
                 self.path = dir.display().to_string();
                 self.target = inspect(&self.path);
             }
         }
-
-        let mut line = if self.path.trim().is_empty() {
-            ("Choose the launcher folder to continue.".to_string(), DIM)
-        } else if self.target.exists {
-            match &self.target.loader {
-                Some(loader) => (format!("folder ok · ASI loader: {loader}"), GOOD),
-                None => (
-                    "folder ok · no ASI loader found (install it from the next screen)".to_string(),
-                    AMBER,
-                ),
-            }
-        } else {
-            ("that folder does not exist".to_string(), BAD)
-        };
-        if self.target.exists && self.target.exes == 0 {
-            line = (format!("{} · no .exe here, is this the right folder?", line.0), AMBER);
-        }
-        ui.painter().text(
-            Pos2::new(card.min.x + 32.0, field.max.y + 31.0),
-            Align2::LEFT_CENTER,
-            line.0,
-            mono(13.5),
-            line.1,
-        );
-
-        let cont = Rect::from_min_size(Pos2::new(card.max.x - 224.0, card.max.y - 66.0), Vec2::new(192.0, 44.0));
-        let enabled = self.target.exists;
-        if glass_button(ui, cont, "CONTINUE", PINK, enabled) && enabled {
+        let ready = self.target.exists;
+        if button(ui, cont, "CONTINUE", PINK, ready, true) && ready {
             self.step = Step::Ready;
-            self.status = "Choose offline or online.".into();
-            self.push_log(format!("install target: {}", self.path));
+            self.status = "Choose offline or online install.".into();
+            self.push_log(format!("install target: {}", self.path.trim()));
         }
-        let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if enter && enabled {
+        if ready && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             self.step = Step::Ready;
+            self.status = "Choose offline or online install.".into();
+            self.push_log(format!("install target: {}", self.path.trim()));
         }
-
-        ui.painter().text(
-            Pos2::new(card.min.x + 32.0, card.max.y - 44.0),
-            Align2::LEFT_CENTER,
-            "Tip: drag the folder into the box, or press Enter when the path is right.",
-            mono(12.5),
-            DIM,
-        );
     }
 
-    fn dashboard(&mut self, ui: &mut egui::Ui) {
-        let rect = ui.max_rect();
-        let top = 128.0;
-        let bottom = rect.max.y - 48.0;
-        let pad = 28.0;
-        let left_w = 400.0;
-        let left = Rect::from_min_max(Pos2::new(rect.min.x + pad, top), Pos2::new(rect.min.x + pad + left_w, bottom));
+    fn dashboard(&mut self, ui: &mut egui::Ui, area: Rect) {
+        let gap = 18.0;
+        let left_w = (area.width() * 0.36).clamp(330.0, 430.0);
+        let left = Rect::from_min_size(area.min, Vec2::new(left_w, area.height()));
         let right = Rect::from_min_max(
-            Pos2::new(left.max.x + 18.0, top),
-            Pos2::new(rect.max.x - pad, bottom),
+            Pos2::new(left.right() + gap, area.top()),
+            Pos2::new(area.right(), area.bottom()),
         );
+        self.target_card(ui, left);
 
-        // ---- left: target + prerequisites + log
-        glass(ui.painter(), left, CYAN);
-        let info = Rect::from_min_size(left.min + Vec2::new(22.0, 20.0), Vec2::new(left.width() - 44.0, 132.0));
-        ui.painter().text(
-            info.min,
-            Align2::LEFT_TOP,
-            "INSTALL TARGET",
-            display(14.0),
-            CYAN,
-        );
-        let galley = ui.painter().layout(
-            self.path.clone(),
-            mono(14.0),
-            TEXT,
-            info.width(),
-        );
-        ui.painter().galley(Pos2::new(info.min.x, info.min.y + 24.0), galley, TEXT);
-        let mut y = info.min.y + 76.0;
-        let loader_line = match &self.target.loader {
-            Some(loader) => (format!("ASI loader: {loader}"), GOOD),
-            None => ("ASI loader: missing".to_string(), AMBER),
-        };
-        ui.painter().text(Pos2::new(info.min.x, y), Align2::LEFT_TOP, loader_line.0, mono(13.0), loader_line.1);
-        y += 22.0;
-        let (text, color) = match (self.prereq, self.prereq_running) {
-            (Some(true), _) => ("Visual C++ runtime: ready".to_string(), GOOD),
-            (Some(false), _) => ("Visual C++ runtime: needs a manual install".to_string(), BAD),
-            (None, true) => ("Visual C++ runtime: checking / installing…".to_string(), AMBER),
-            (None, false) => ("Visual C++ runtime: unknown".to_string(), DIM),
-        };
-        ui.painter().text(Pos2::new(info.min.x, y), Align2::LEFT_TOP, text, mono(13.0), color);
+        let available = (right.height() - gap).max(120.0);
+        let floor = (available * 0.35).min(200.0);
+        let offline_h = (available * 0.46).clamp(floor, (available - floor).max(floor));
+        let offline = Rect::from_min_size(right.min, Vec2::new(right.width(), offline_h));
+        let online = Rect::from_min_max(Pos2::new(right.left(), offline.bottom() + gap), right.max);
+        self.offline_card(ui, offline);
+        self.online_card(ui, online);
+    }
 
-        let mut buttons = Vec::new();
-        if self.target.loader.is_none() {
-            buttons.push("loader");
+    fn target_card(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        let inner = rect.shrink2(Vec2::new(22.0, 20.0));
+        let mut y = inner.top();
+        {
+            let p = ui.painter();
+            card(&p, rect, CYAN);
+            p.text(
+                Pos2::new(inner.left(), y),
+                Align2::LEFT_TOP,
+                "INSTALL TARGET",
+                display(12.0),
+                CYAN,
+            );
         }
-        let mut by = info.max.y + 6.0;
-        for kind in buttons {
-            let r = Rect::from_min_size(Pos2::new(info.min.x, by), Vec2::new(210.0, 34.0));
-            if glass_button(ui, r, "INSTALL ASI LOADER", AMBER, !self.busy) {
+        y += 24.0;
+
+        let path_text = if self.path.trim().is_empty() {
+            "—".to_string()
+        } else {
+            self.path.trim().to_string()
+        };
+        {
+            let p = ui.painter();
+            y += draw_wrapped(&p, Pos2::new(inner.left(), y), &path_text, mono(13.0), TEXT, inner.width(), 58.0);
+        }
+        y += 14.0;
+
+        let loader = match &self.target.loader {
+            Some(name) => (name.as_str(), GOOD),
+            None => ("missing", AMBER),
+        };
+        let runtime = match (self.prereq, self.prereq_running) {
+            (Some(true), _) => ("ready".to_string(), GOOD),
+            (Some(false), _) => ("needs a manual install".to_string(), BAD),
+            (None, true) => ("installing…".to_string(), AMBER),
+            (None, false) => ("unknown".to_string(), DIM),
+        };
+        {
+            let p = ui.painter();
+            y = status_row(&p, Pos2::new(inner.left(), y), inner.width(), "ASI loader", loader.0, loader.1);
+            y = status_row(&p, Pos2::new(inner.left(), y), inner.width(), "VC++ runtime", &runtime.0, runtime.1);
+        }
+        y += 10.0;
+
+        if self.target.loader.is_none() {
+            let install = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), 38.0));
+            if button(ui, install, "INSTALL ASI LOADER", AMBER, !self.busy, false) {
                 self.install_loader(ui.ctx());
             }
-            by += 42.0;
+            y += 38.0 + 10.0;
         }
-        let change = Rect::from_min_size(Pos2::new(info.min.x, by), Vec2::new(150.0, 32.0));
-        if glass_button(ui, change, "CHANGE FOLDER", DIM, !self.busy) {
+        let change = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), 36.0));
+        if button(ui, change, "CHANGE FOLDER", DIM, !self.busy, false) {
             self.step = Step::Pick;
+            self.status = "Pick the launcher folder.".into();
         }
+        y += 36.0 + 16.0;
 
-        // log
-        let log_rect = Rect::from_min_max(
-            Pos2::new(left.min.x + 22.0, change.max.y + 16.0),
-            Pos2::new(left.max.x - 22.0, left.max.y - 18.0),
-        );
-        ui.painter().text(log_rect.min, Align2::LEFT_TOP, "LOG", display(13.0), DIM);
-        let mut log_y = log_rect.min.y + 22.0;
-        for line in self.log.iter().rev().take(9).collect::<Vec<_>>().iter().rev() {
-            if log_y > log_rect.max.y - 14.0 {
-                break;
+        {
+            let p = ui.painter();
+            p.line_segment(
+                [Pos2::new(inner.left(), y), Pos2::new(inner.right(), y)],
+                Stroke::new(1.0, Color32::from_white_alpha(20)),
+            );
+        }
+        y += 14.0;
+
+        let log_top = y;
+        if inner.bottom() - log_top > 56.0 {
+            let p = ui.painter();
+            p.text(Pos2::new(inner.left(), log_top), Align2::LEFT_TOP, "LOG", display(11.0), DIM);
+            let lines_top = log_top + 20.0;
+            let line_h = 15.0;
+            let max_lines = (((inner.bottom() - lines_top) / line_h).floor() as usize).max(1);
+            let clip = p.with_clip_rect(Rect::from_min_max(
+                Pos2::new(inner.left(), lines_top),
+                Pos2::new(inner.right(), inner.bottom()),
+            ));
+            let mut ly = lines_top;
+            let shown: Vec<&String> = self.log.iter().rev().take(max_lines).collect();
+            for line in shown.iter().rev() {
+                let text: &str = line.as_str();
+                let font = fit_font(&clip, text, mono_family(), 11.0, 8.5, clip.clip_rect().width());
+                clip.text(Pos2::new(inner.left(), ly), Align2::LEFT_TOP, text, font, DIM);
+                ly += line_h;
             }
-            let galley = ui.painter().layout(line.to_string(), mono(11.5), DIM, log_rect.width());
-            ui.painter().galley(Pos2::new(log_rect.min.x, log_y), galley, DIM);
-            log_y += 15.0;
         }
+    }
 
-        // ---- right: offline + online
-        let gap = 16.0;
-        let half = (right.height() - gap) * 0.5;
-        let offline = Rect::from_min_max(right.min, Pos2::new(right.max.x, right.min.y + half));
-        let online = Rect::from_min_max(Pos2::new(right.min.x, offline.max.y + gap), right.max);
-
-        glass(ui.painter(), offline, PINK);
-        ui.painter().text(
-            offline.min + Vec2::new(24.0, 20.0),
-            Align2::LEFT_TOP,
-            "OFFLINE INSTALL",
-            display(17.0),
-            Color32::WHITE,
+    fn offline_card(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        const HINT: &str = "Installs the build baked into this exe. No internet needed, and it works \
+                            with whatever launcher version you run.";
+        let inner = rect.shrink2(Vec2::new(24.0, 20.0));
+        let button_h = 46.0;
+        let btn = Rect::from_min_size(
+            Pos2::new(inner.left(), inner.bottom() - button_h),
+            Vec2::new(inner.width(), button_h),
         );
-        ui.painter().text(
-            offline.min + Vec2::new(24.0, 48.0),
-            Align2::LEFT_TOP,
-            format!("the build baked into this exe · v{}", PAYLOAD_VERSION.trim()),
-            mono(13.0),
-            CYAN,
-        );
-        let offline_hint = "Works without internet and installs the same file into the folder you picked, \
-                            whatever launcher version you run.";
-        let galley = ui.painter().layout(offline_hint.to_string(), body(14.0), DIM, offline.width() - 48.0);
-        ui.painter().galley(offline.min + Vec2::new(24.0, 70.0), galley, DIM);
-        let off_btn = Rect::from_min_size(
-            Pos2::new(offline.min.x + 24.0, offline.max.y - 62.0),
-            Vec2::new(230.0, 42.0),
-        );
-        let payload_ok = !PAYLOAD.is_empty();
-        if glass_button(ui, off_btn, "INSTALL OFFLINE BUILD", PINK, payload_ok) {
+        let mut y = inner.top();
+        {
+            let p = ui.painter();
+            card(&p, rect, PINK);
+            p.text(
+                Pos2::new(inner.left(), y),
+                Align2::LEFT_TOP,
+                "OFFLINE INSTALL",
+                display(15.5),
+                Color32::WHITE,
+            );
+            // version chip, right aligned on the title line
+            let chip_text = format!("payload v{}", PAYLOAD_VERSION.trim());
+            let chip_font = mono(11.5);
+            let chip_w = measure(&p, &chip_text, chip_font.clone(), f32::INFINITY) + 22.0;
+            let chip = Rect::from_min_size(
+                Pos2::new(inner.right() - chip_w, y - 3.0),
+                Vec2::new(chip_w, 22.0),
+            );
+            p.rect_filled(chip, 8.0, Color32::from_white_alpha(18));
+            p.rect_stroke(chip, 8.0, Stroke::new(1.0, CYAN.gamma_multiply(0.45)));
+            p.text(chip.center(), Align2::CENTER_CENTER, chip_text, chip_font, CYAN);
+        }
+        y += 26.0;
+        {
+            let p = ui.painter();
+            let room = (btn.top() - 14.0 - y).max(0.0);
+            y += draw_wrapped(&p, Pos2::new(inner.left(), y), HINT, body(13.5), DIM, inner.width(), room);
+        }
+        {
+            let p = ui.painter();
+            let room = (btn.top() - 14.0 - y).max(0.0);
+            if room > 26.0 {
+                draw_wrapped(
+                    &p,
+                    Pos2::new(inner.left(), y + 6.0),
+                    if PAYLOAD.is_empty() {
+                        "This exe was built without a payload, use the online install."
+                    } else {
+                        "The .asi lands next to your launcher, a previous copy is kept as .bak."
+                    },
+                    mono(11.5),
+                    if PAYLOAD.is_empty() { BAD } else { AMBER },
+                    inner.width(),
+                    room - 6.0,
+                );
+            }
+        }
+        let enabled = !PAYLOAD.is_empty() && !self.busy;
+        if button(ui, btn, "INSTALL OFFLINE BUILD", PINK, enabled, true) {
             self.install_offline();
         }
+    }
 
-        glass(ui.painter(), online, CYAN);
-        ui.painter().text(
-            online.min + Vec2::new(24.0, 20.0),
-            Align2::LEFT_TOP,
-            "ONLINE INSTALL",
-            display(17.0),
-            Color32::WHITE,
-        );
-        let online_state = match &self.release {
-            Some(rel) => format!("latest on GitHub: {} · {:.1} MB", rel.tag, rel.size as f64 / 1_048_576.0),
-            None => format!("not checked yet ({})", self.release_state),
-        };
-        ui.painter().text(online.min + Vec2::new(24.0, 48.0), Align2::LEFT_TOP, online_state, mono(13.0), CYAN);
-        let online_hint = "Fetches the newest official release zip from GitHub, pulls the .asi out of it and \
-                           installs it exactly like the offline build.";
-        let galley = ui.painter().layout(online_hint.to_string(), body(14.0), DIM, online.width() - 48.0);
-        ui.painter().galley(online.min + Vec2::new(24.0, 70.0), galley, DIM);
+    fn online_card(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        const HINT: &str = "Downloads the newest release zip from GitHub, pulls the .asi out of it \
+                            and installs it exactly like the offline build.";
+        let inner = rect.shrink2(Vec2::new(24.0, 20.0));
+        let button_h = 46.0;
+        let btn_y = inner.bottom() - button_h;
+        let mut y = inner.top();
+        {
+            let p = ui.painter();
+            card(&p, rect, CYAN);
+            p.text(
+                Pos2::new(inner.left(), y),
+                Align2::LEFT_TOP,
+                "ONLINE INSTALL",
+                display(15.5),
+                Color32::WHITE,
+            );
+            let state = match &self.release {
+                Some(rel) => format!(
+                    "{} · {:.1} MB",
+                    rel.tag,
+                    rel.size as f64 / 1_048_576.0
+                ),
+                None => format!("not checked ({})", self.release_state),
+            };
+            let chip_font = mono(11.5);
+            let chip_w = measure(&p, &state, chip_font.clone(), f32::INFINITY) + 22.0;
+            let chip = Rect::from_min_size(
+                Pos2::new(inner.right() - chip_w, y - 3.0),
+                Vec2::new(chip_w, 22.0),
+            );
+            p.rect_filled(chip, 8.0, Color32::from_white_alpha(18));
+            p.rect_stroke(chip, 8.0, Stroke::new(1.0, AMBER.gamma_multiply(0.45)));
+            p.text(chip.center(), Align2::CENTER_CENTER, state, chip_font, AMBER);
+        }
+        y += 26.0;
+        {
+            let p = ui.painter();
+            let room = (btn_y - 24.0 - y).max(0.0);
+            draw_wrapped(&p, Pos2::new(inner.left(), y), HINT, body(13.5), DIM, inner.width(), room);
+        }
 
-        let check = Rect::from_min_size(
-            Pos2::new(online.min.x + 24.0, online.max.y - 62.0),
-            Vec2::new(150.0, 42.0),
+        // progress bar sits right above the buttons
+        if self.progress > 0.0 {
+            let p = ui.painter();
+            let bar = Rect::from_min_size(
+                Pos2::new(inner.left(), btn_y - 18.0),
+                Vec2::new(inner.width(), 5.0),
+            );
+            p.rect_filled(bar, 3.0, Color32::from_white_alpha(28));
+            let filled = Rect::from_min_size(
+                bar.min,
+                Vec2::new(bar.width() * self.progress.clamp(0.0, 1.0), bar.height()),
+            );
+            p.rect_filled(filled, 3.0, CYAN);
+        }
+
+        let check_w = 165.0;
+        let check = Rect::from_min_size(Pos2::new(inner.left(), btn_y), Vec2::new(check_w, button_h));
+        let go = Rect::from_min_size(
+            Pos2::new(check.right() + 12.0, btn_y),
+            Vec2::new((inner.right() - (check.right() + 12.0)).max(120.0), button_h),
         );
-        if glass_button(ui, check, "CHECK GITHUB", CYAN, !self.busy) {
+        if button(ui, check, "CHECK GITHUB", CYAN, !self.busy, false) {
             self.check_online(ui.ctx());
         }
-        let go = Rect::from_min_size(
-            Pos2::new(check.max.x + 12.0, online.max.y - 62.0),
-            Vec2::new(250.0, 42.0),
-        );
-        let can_go = self.release.is_some() && !self.busy;
-        if glass_button(ui, go, "DOWNLOAD & INSTALL", PINK, can_go) {
+        let can_install = self.release.is_some() && !self.busy;
+        if button(ui, go, "DOWNLOAD & INSTALL", PINK, can_install, true) {
             self.install_online(ui.ctx());
-        }
-
-        if self.progress > 0.0 {
-            let bar = Rect::from_min_size(
-                Pos2::new(online.min.x + 24.0, online.max.y - 14.0),
-                Vec2::new(online.width() - 48.0, 4.0),
-            );
-            ui.painter().rect_filled(bar, 2.0, Color32::from_white_alpha(30));
-            let filled = Rect::from_min_size(bar.min, Vec2::new(bar.width() * self.progress.clamp(0.0, 1.0), 4.0));
-            ui.painter().rect_filled(filled, 2.0, CYAN);
         }
     }
 }
@@ -793,69 +935,216 @@ impl eframe::App for App {
                     ui.painter().image(bg.id(), rect, uv_full(), Color32::WHITE);
                 }
                 ui.painter()
-                    .rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(8, 4, 16, 128));
-                self.header(ui);
+                    .rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(8, 4, 16, 132));
+                self.header(ui, rect);
+                let area = Rect::from_min_max(
+                    Pos2::new(rect.left() + PAD, HEADER_H + 20.0),
+                    Pos2::new(rect.right() - PAD, rect.bottom() - FOOTER_H),
+                );
                 match self.step {
-                    Step::Pick => self.pick_screen(ui),
-                    Step::Ready => self.dashboard(ui),
+                    Step::Pick => self.pick_screen(ui, area),
+                    Step::Ready => self.dashboard(ui, area),
                 }
-                self.footer(ui);
+                self.footer(ui, rect);
             });
     }
 }
 
 // ---------------------------------------------------------------- drawing helpers
 
+const HEADER_H: f32 = 92.0;
+const FOOTER_H: f32 = 46.0;
+const PAD: f32 = 26.0;
+
 fn uv_full() -> Rect {
     Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))
 }
 
-fn glass(p: &egui::Painter, rect: Rect, accent: Color32) {
+fn display_family() -> FontFamily {
+    FontFamily::Name("display".into())
+}
+
+fn mono_family() -> FontFamily {
+    FontFamily::Name("mono".into())
+}
+
+fn measure(p: &egui::Painter, text: &str, font: FontId, width: f32) -> f32 {
+    p.layout(text.to_owned(), font, Color32::WHITE, width.max(24.0))
+        .size()
+        .y
+}
+
+/// Largest size (down to `min`) that still fits `text` on one line inside `max_w`.
+fn fit_font(
+    p: &egui::Painter,
+    text: &str,
+    family: FontFamily,
+    size: f32,
+    min: f32,
+    max_w: f32,
+) -> FontId {
+    let mut current = size;
+    loop {
+        let font = FontId::new(current, family.clone());
+        let width = p
+            .layout(text.to_owned(), font.clone(), Color32::WHITE, f32::INFINITY)
+            .size()
+            .x;
+        if width <= max_w || current <= min {
+            return font;
+        }
+        current = (current - 0.5).max(min);
+    }
+}
+
+/// Wrapped paragraph, trimmed with an ellipsis when it would grow past `max_h`. Returns its height.
+fn draw_wrapped(
+    p: &egui::Painter,
+    pos: Pos2,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    width: f32,
+    max_h: f32,
+) -> f32 {
+    let mut current = text.to_owned();
+    loop {
+        let galley = p.layout(current.clone(), font.clone(), color, width.max(24.0));
+        let height = galley.size().y;
+        if height <= max_h || current.chars().count() < 12 {
+            p.galley(pos, galley, color);
+            return height;
+        }
+        match current.rfind(' ') {
+            Some(idx) => current.truncate(idx),
+            None => current.truncate(current.len().saturating_sub(4)),
+        }
+        current.push('…');
+    }
+}
+
+fn card(p: &egui::Painter, rect: Rect, accent: Color32) {
     let radius = 18.0;
     p.rect_filled(
         rect.translate(Vec2::new(0.0, 8.0)).expand(1.0),
         radius,
         Color32::from_black_alpha(70),
     );
-    p.rect_filled(rect, radius, Color32::from_rgba_unmultiplied(20, 14, 34, 205));
-    let sheen = Rect::from_min_size(rect.min, Vec2::new(rect.width(), 46.0));
-    p.rect_filled(sheen, radius, Color32::from_white_alpha(12));
+    p.rect_filled(rect, radius, Color32::from_rgba_unmultiplied(20, 14, 34, 208));
+    p.rect_filled(
+        Rect::from_min_size(rect.min, Vec2::new(rect.width(), 44.0)),
+        radius,
+        Color32::from_white_alpha(12),
+    );
     p.rect_stroke(rect, radius, Stroke::new(1.0, Color32::from_white_alpha(42)));
-    p.rect_stroke(rect.expand(1.0), radius + 1.0, Stroke::new(1.0, accent.gamma_multiply(0.28)));
+    p.rect_stroke(
+        rect.expand(1.0),
+        radius + 1.0,
+        Stroke::new(1.0, accent.gamma_multiply(0.26)),
+    );
 }
 
-fn glass_button(ui: &mut egui::Ui, rect: Rect, label: &str, accent: Color32, enabled: bool) -> bool {
-    let id = ui.id().with(("glass-btn", label));
-    let response: Response = ui.interact(rect, id, Sense::click());
+fn button(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    label: &str,
+    accent: Color32,
+    enabled: bool,
+    primary: bool,
+) -> bool {
+    let id = ui.id().with(("btn", label));
+    let response = ui.interact(rect, id, Sense::click());
     let hovered = enabled && response.hovered();
+    if hovered {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
     let p = ui.painter();
     let radius = 12.0;
     if hovered {
-        p.rect_stroke(rect.expand(3.0), radius + 3.0, Stroke::new(5.0, accent.gamma_multiply(0.16)));
+        p.rect_stroke(
+            rect.expand(2.0),
+            radius + 2.0,
+            Stroke::new(4.0, accent.gamma_multiply(0.18)),
+        );
     }
     let fill = if !enabled {
-        Color32::from_white_alpha(12)
+        Color32::from_white_alpha(10)
+    } else if primary {
+        accent.gamma_multiply(if hovered { 0.62 } else { 0.4 })
     } else if hovered {
-        Color32::from_white_alpha(38)
+        Color32::from_white_alpha(42)
     } else {
-        Color32::from_white_alpha(22)
+        Color32::from_white_alpha(24)
     };
     p.rect_filled(rect, radius, fill);
     p.rect_filled(
-        Rect::from_min_size(rect.min, Vec2::new(rect.width(), rect.height() * 0.45)),
+        Rect::from_min_size(rect.min, Vec2::new(rect.width(), rect.height() * 0.5)).shrink2(Vec2::new(1.0, 1.0)),
         radius,
-        Color32::from_white_alpha(if enabled { 12 } else { 4 }),
+        Color32::from_white_alpha(if enabled { 10 } else { 3 }),
     );
-    let stroke = if enabled { accent.gamma_multiply(if hovered { 0.95 } else { 0.55 }) } else { Color32::from_white_alpha(28) };
-    p.rect_stroke(rect, radius, Stroke::new(1.0, stroke));
+    let border = if !enabled {
+        Color32::from_white_alpha(24)
+    } else if primary {
+        accent.gamma_multiply(0.95)
+    } else if hovered {
+        accent.gamma_multiply(0.8)
+    } else {
+        accent.gamma_multiply(0.45)
+    };
+    p.rect_stroke(rect, radius, Stroke::new(1.0, border));
+    let label_font = fit_font(&p, label, display_family(), 12.5, 9.0, rect.width() - 26.0);
     p.text(
         rect.center(),
         Align2::CENTER_CENTER,
         label,
-        display(12.5),
+        label_font,
         if enabled { Color32::WHITE } else { Color32::from_white_alpha(110) },
     );
     enabled && response.clicked()
+}
+
+fn field(ui: &mut egui::Ui, rect: Rect, text: &mut String) {
+    {
+        let p = ui.painter();
+        p.rect_filled(rect, 12.0, Color32::from_rgba_unmultiplied(8, 5, 14, 225));
+        p.rect_stroke(rect, 12.0, Stroke::new(1.0, CYAN.gamma_multiply(0.45)));
+    }
+    ui.scope(|ui| {
+        ui.visuals_mut().extreme_bg_color = Color32::TRANSPARENT;
+        ui.visuals_mut().selection.bg_fill = PINK.gamma_multiply(0.6);
+        ui.put(
+            rect.shrink2(Vec2::new(14.0, 12.0)),
+            egui::TextEdit::singleline(text)
+                .frame(false)
+                .vertical_align(egui::Align::Center)
+                .margin(Vec2::ZERO)
+                .hint_text("C:\\Vodka\\launchers\\…")
+                .font(mono(15.0)),
+        );
+    });
+}
+
+fn status_row(
+    p: &egui::Painter,
+    pos: Pos2,
+    width: f32,
+    label: &str,
+    value: &str,
+    value_color: Color32,
+) -> f32 {
+    let label_font = mono(12.5);
+    p.circle_filled(Pos2::new(pos.x + 3.0, pos.y + 8.0), 3.5, value_color);
+    p.text(Pos2::new(pos.x + 13.0, pos.y), Align2::LEFT_TOP, label, label_font.clone(), DIM);
+    let label_w = measure(p, label, label_font, f32::INFINITY);
+    let value_font = fit_font(p, value, mono_family(), 12.5, 9.0, (width - label_w - 40.0).max(40.0));
+    p.text(
+        Pos2::new(pos.x + width, pos.y),
+        Align2::RIGHT_TOP,
+        value,
+        value_font,
+        value_color,
+    );
+    pos.y + 22.0
 }
 
 fn install_fonts(ctx: &egui::Context) {
@@ -868,12 +1157,12 @@ fn install_fonts(ctx: &egui::Context) {
         .insert("mono".to_owned(), FontData::from_static(FONT_MONO).into());
     fonts
         .families
-        .entry(FontFamily::Name("display".into()))
+        .entry(display_family())
         .or_default()
         .push("display".to_owned());
     fonts
         .families
-        .entry(FontFamily::Name("mono".into()))
+        .entry(mono_family())
         .or_default()
         .push("mono".to_owned());
     ctx.set_fonts(fonts);
@@ -889,22 +1178,27 @@ fn load_png(ctx: &egui::Context, bytes: &[u8], name: &str) -> Option<TextureHand
 // ---------------------------------------------------------------- entry point
 
 fn main() -> eframe::Result {
-    let icon = image::load_from_memory(LOGO_BYTES)
-        .ok()
-        .map(|img| {
-            let rgba = img.to_rgba8();
-            let (w, h) = rgba.dimensions();
-            egui::IconData { rgba: rgba.into_raw(), width: w, height: h }
-        });
+    let icon = image::load_from_memory(LOGO_BYTES).ok().map(|img| {
+        let rgba = img.to_rgba8();
+        let (w, h) = rgba.dimensions();
+        egui::IconData {
+            rgba: rgba.into_raw(),
+            width: w,
+            height: h,
+        }
+    });
     let mut viewport = egui::ViewportBuilder::default()
-        .with_inner_size([1040.0, 720.0])
-        .with_min_inner_size([960.0, 680.0])
+        .with_inner_size([1120.0, 780.0])
+        .with_min_inner_size([1000.0, 720.0])
         .with_title("Leonida Trainer Setup")
         .with_resizable(true);
     if let Some(icon) = icon {
         viewport = viewport.with_icon(icon);
     }
-    let options = eframe::NativeOptions { viewport, ..Default::default() };
+    let options = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    };
     eframe::run_native(
         "Leonida Trainer Setup",
         options,
