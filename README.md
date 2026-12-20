@@ -64,6 +64,13 @@ The setup checks the Visual C++ runtime first and installs it from Microsoft whe
 when it is already there nothing happens. If the folder has no ASI loader yet, the setup can fetch
 Ultimate ASI Loader and drop `dinput8.dll` in for you.
 
+<p align="center">
+  <img src="docs/images/setup-pick.png" alt="Setup: choosing the Vodka launcher folder" width="49%">
+  <img src="docs/images/setup-main.png" alt="Setup: offline and online install" width="49%">
+</p>
+
+*Setup screens (layout preview).*
+
 ### Zip + manual setup
 
 `LeonidaTrainer-v<version>-win64.zip` holds `LeonidaTrainer.asi` and the license files.

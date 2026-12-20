@@ -230,7 +230,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", default="Leonida Trainer")
     ap.add_argument("--subtitle", default="single-player sandbox")
-    ap.add_argument("--tagline", default="directx 12  ·  v1.1.0  ·  win64")
+    ap.add_argument("--tagline", default="directx 12  ·  win64  ·  single-player")
     args = ap.parse_args()
 
     banner = build_banner(args.name, args.subtitle, args.tagline)
