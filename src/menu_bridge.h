@@ -34,7 +34,7 @@ SandboxSnapshot GetSnapshot();
 rage::RuntimeStatus GetRuntimeStatus();
 const char* RuntimeName();  // "VISE" or "Standalone ASI"
 
-// Saved locations (NeonDriveWaypoints.ini), render thread only.
+// Saved locations (LeonidaTrainerWaypoints.ini), render thread only.
 const std::vector<Waypoint>& SavedLocations();
 bool SaveCurrentLocation(const std::string& name);
 bool SaveLocation(const std::string& name, float x, float y, float z, float headingDeg);

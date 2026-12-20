@@ -1,13 +1,16 @@
 name: build
 
+# Every push builds, tests, packages the .asi and the Rust setup, and refreshes the rolling
+# "latest-build" release. A v* tag promotes the same artifacts to a versioned release.
 on:
   push:
     branches: ["**"]
     tags: ["v*"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
-  contents: write  # gh release create on v* tags
+  contents: write  # gh release create / upload
   id-token: write
   attestations: write
 
@@ -26,17 +29,42 @@ jobs:
       - name: Self-tests
         run: ctest --test-dir build -C Release --output-on-failure
 
-      - name: Package
+      - name: Package the plugin
         shell: pwsh
         run: |
           if ("${{ github.ref_type }}" -eq "tag") { ./package_release.ps1 -Version "${{ github.ref_name }}" }
           else { ./package_release.ps1 }
 
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Stage the offline payload for the setup
+        shell: pwsh
+        run: |
+          $header = Get-Content "build/gen/version.h" -Raw
+          if ($header -notmatch 'LEONIDATRAINER_VERSION_STRING "([^"]+)"') { throw "No version in build/gen/version.h" }
+          $version = $Matches[1]
+          New-Item -ItemType Directory -Force "installer/assets" | Out-Null
+          Copy-Item "build/Release/LeonidaTrainer.asi" "installer/assets/LeonidaTrainer.asi" -Force
+          Set-Content -Encoding ascii "installer/assets/payload_version.txt" $version
+          Write-Host "offline payload v$version staged"
+
+      - name: Build the setup (Rust)
+        run: cargo build --release --manifest-path installer/Cargo.toml
+
+      - name: Package the setup
+        shell: pwsh
+        run: |
+          $exe = "installer/target/release/leonida-trainer-setup.exe"
+          if (-not (Test-Path $exe)) { throw "setup exe was not built" }
+          ./package_release.ps1 -SetupExe $exe
+
       - uses: actions/upload-artifact@v4
         with:
-          name: NeonDrive-${{ github.sha }}
+          name: LeonidaTrainer-${{ github.sha }}
           path: |
             dist/*.zip
+            dist/*.exe
             dist/SHA256SUMS.txt
 
       - name: Attest build provenance
@@ -46,20 +74,39 @@ jobs:
         with:
           subject-path: |
             dist/*.zip
-            build/Release/NeonDrive.asi
+            dist/*.exe
 
-      - name: Publish release
+      - name: Publish the versioned release
         if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
-          # Idempotent: skip when a release for this tag already exists (e.g. published manually).
+          # Idempotent: upload into an existing release instead of failing.
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
-            Write-Host "Release $tag already exists; skipping creation."
+            gh release upload $tag (Get-ChildItem dist/*.zip, dist/*.exe).FullName dist/SHA256SUMS.txt --clobber
             exit 0
           }
-          gh release create $tag (Get-ChildItem dist/*.zip).FullName dist/SHA256SUMS.txt `
-            --title "NeonDrive $tag" --generate-notes
+          gh release create $tag (Get-ChildItem dist/*.zip, dist/*.exe).FullName dist/SHA256SUMS.txt `
+            --title "Leonida Trainer $tag" --generate-notes
+
+      - name: Refresh the rolling build release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          # One always-current release for main, so every change is downloadable without a new tag.
+          $tag = "latest-build"
+          $title = "Leonida Trainer - rolling build #${{ github.run_number }}"
+          $notes = "Automatic build of main at ${{ github.sha }}. Versioned notes live in CHANGELOG.md."
+          $files = (Get-ChildItem dist/*.zip, dist/*.exe).FullName + (Resolve-Path dist/SHA256SUMS.txt).Path
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag @files --title $title --notes $notes --prerelease
+          } else {
+            gh release upload $tag @files --clobber
+            gh release edit $tag --title $title --notes $notes
+          }

@@ -100,9 +100,9 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     if (!vise_host_compatible(host)) {
         return VISE_ERR_ABI_MISMATCH;
     }
-    static constexpr char kName[] = "NeonDrive";
+    static constexpr char kName[] = "Leonida Trainer";
     static constexpr char kAuthor[] = "Manixpcshot";
-    static constexpr char kVersion[] = NEONDRIVE_VERSION_STRING;
+    static constexpr char kVersion[] = LEONIDATRAINER_VERSION_STRING;
     info->size = sizeof(*info);
     info->abi_major = VISE_ABI_MAJOR;
     info->abi_minor = VISE_ABI_MINOR;
@@ -110,7 +110,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     info->version = { kVersion, sizeof(kVersion) - 1 };
     info->author = { kAuthor, sizeof(kAuthor) - 1 };
     if (host->log) {
-        host->log(host->ctx, VISE_LOG_INFO, { nd::kBanner, sizeof(nd::kBanner) - 1 });
+        host->log(host->ctx, VISE_LOG_INFO, { lt::kBanner, sizeof(lt::kBanner) - 1 });
     }
 
     if (host->invoke_native && host->register_tick &&

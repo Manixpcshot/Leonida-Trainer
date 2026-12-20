@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// NeonDriveTestHost: a tiny DX12 "game" for testing NeonDrive live. Local builds only, never
+// Leonida Trainer Test Host: a tiny DX12 "game" for testing Leonida Trainer live. Local builds only, never
 // packaged.
 //
 // It moves a camera from its own input (WASD/Space/C via GetAsyncKeyState, mouse look via
-// Raw Input while the right button is held). With the NeonDrive overlay open (F7) the host's
+// Raw Input while the right button is held). With the Leonida Trainer overlay open (F7) the host's
 // input stops working, which shows the menu's input blocking. Run with --load-asi to
-// load NeonDrive.asi at startup the way an ASI loader does, and --hidden to keep the window
+// load LeonidaTrainer.asi at startup the way an ASI loader does, and --hidden to keep the window
 // off-screen and unfocused for automated runs.
 #include <Windows.h>
 #include <d3d12.h>
@@ -89,7 +89,7 @@ bool Key(int vk) {
 }
 
 // The host's own camera control: read-modify-write, and only when there is input.
-// Returns a short description of the input it saw (shows NeonDrive's input blocking).
+// Returns a short description of the input it saw (shows Leonida Trainer's input blocking).
 std::wstring UpdateCameraFromInput(float dt) {
     const LONG dx = g_rawDx;
     const LONG dy = g_rawDy;
@@ -296,9 +296,9 @@ struct Renderer {
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     ResetCamera();
     if (cmdLine && std::wcsstr(cmdLine, L"--load-asi")) {
-        const std::wstring asi = (ExeDir() / L"NeonDrive.asi").wstring();
+        const std::wstring asi = (ExeDir() / L"LeonidaTrainer.asi").wstring();
         if (!LoadLibraryW(asi.c_str())) {
-            MessageBoxW(nullptr, (L"Could not load " + asi).c_str(), L"NeonDrive Test Host", MB_ICONERROR);
+            MessageBoxW(nullptr, (L"Could not load " + asi).c_str(), L"Leonida Trainer Test Host", MB_ICONERROR);
         }
     }
 
@@ -307,7 +307,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     wc.lpfnWndProc = WndProc;
     wc.hInstance = inst;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.lpszClassName = L"NeonDriveTestHost";
+    wc.lpszClassName = L"Leonida Trainer Test Host";
     RegisterClassExW(&wc);
     // --hidden (automated runs): an off-screen tool window that never takes focus or a taskbar
     // slot, so it cannot pop up over the desktop. It still presents frames.
@@ -317,19 +317,19 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     const int origin = hidden ? -32000 : CW_USEDEFAULT;
     RECT rc{ 0, 0, static_cast<LONG>(kWidth), static_cast<LONG>(kHeight) };
     AdjustWindowRect(&rc, style, FALSE);
-    g_hwnd = CreateWindowExW(exStyle, wc.lpszClassName, L"NeonDrive Test Host", style, origin, origin,
+    g_hwnd = CreateWindowExW(exStyle, wc.lpszClassName, L"Leonida Trainer Test Host", style, origin, origin,
         rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, inst, nullptr);
     if (!g_hwnd) {
         return 1;
     }
 
-    // Like most games: raw mouse input. NeonDrive piggybacks on this registration.
+    // Like most games: raw mouse input. Leonida Trainer piggybacks on this registration.
     const RAWINPUTDEVICE rid{ 0x01, 0x02, 0, g_hwnd };
     RegisterRawInputDevices(&rid, 1, sizeof(rid));
 
     Renderer r;
     if (!r.Init()) {
-        MessageBoxW(g_hwnd, L"Direct3D 12 initialization failed.", L"NeonDrive Test Host", MB_ICONERROR);
+        MessageBoxW(g_hwnd, L"Direct3D 12 initialization failed.", L"Leonida Trainer Test Host", MB_ICONERROR);
         return 1;
     }
     ShowWindow(g_hwnd, hidden ? SW_SHOWNOACTIVATE : SW_SHOW);
@@ -357,11 +357,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
             nextTitle = GetTickCount64() + 100;
             wchar_t title[256]{};
             swprintf_s(title,
-                L"NeonDrive Test Host [%s] | pos %.2f %.2f %.2f | yaw %.1f pitch %.1f roll %.1f | FOV %.1f | host input: %s | NeonDrive: %s",
+                L"Leonida Trainer Test Host [%s] | pos %.2f %.2f %.2f | yaw %.1f pitch %.1f roll %.1f | FOV %.1f | host input: %s | Leonida Trainer: %s",
                 r.adapter.c_str(), static_cast<double>(cam.pos[0]), static_cast<double>(cam.pos[1]),
                 static_cast<double>(cam.pos[2]), static_cast<double>(cam.yaw), static_cast<double>(cam.pitch),
                 static_cast<double>(cam.roll), static_cast<double>(cam.fov), input.c_str(),
-                GetModuleHandleW(L"NeonDrive.asi") ? L"loaded" : L"not loaded");
+                GetModuleHandleW(L"LeonidaTrainer.asi") ? L"loaded" : L"not loaded");
             SetWindowTextW(g_hwnd, title);
         }
         r.Frame(cam, static_cast<float>(now.QuadPart - start.QuadPart) / static_cast<float>(freq.QuadPart));

@@ -141,7 +141,7 @@ void LogF(const vise_host_api_v1* host, const char* fmt, ...) noexcept {
     if (!host || !host->log) {
         return;
     }
-    char buf[512] = "NeonDrive ";
+    char buf[512] = "Leonida Trainer ";
     const size_t prefix = std::strlen(buf);
     va_list ap;
     va_start(ap, fmt);
@@ -723,7 +723,7 @@ void Sandbox::StepBodyguards(const vise_host_api_v1* host, const SandboxToggles&
     }
 }
 
-// Save-safe cheats: screen filter, fire ammo, ghost town, chaos traffic. Nothing here (or anywhere in NeonDrive)
+// Save-safe cheats: screen filter, fire ammo, ghost town, chaos traffic. Nothing here (or anywhere in Leonida Trainer)
 // calls STAT_SET_CHEAT_IS_ACTIVE, the stat that turns saving off; a unit test scans the sources for it.
 void Sandbox::ApplyCheats(const vise_host_api_v1* host, const SandboxToggles& t) noexcept {
     const vise::game::Graphics gfx(host);

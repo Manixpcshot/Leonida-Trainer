@@ -2,11 +2,11 @@
 #include <winver.h>
 #include "version.h"
 
-1 ICON NEONDRIVE_ICON
+1 ICON LEONIDATRAINER_ICON
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION NEONDRIVE_VERSION_MAJOR,NEONDRIVE_VERSION_MINOR,NEONDRIVE_VERSION_PATCH,0
- PRODUCTVERSION NEONDRIVE_VERSION_MAJOR,NEONDRIVE_VERSION_MINOR,NEONDRIVE_VERSION_PATCH,0
+ FILEVERSION LEONIDATRAINER_VERSION_MAJOR,LEONIDATRAINER_VERSION_MINOR,LEONIDATRAINER_VERSION_PATCH,0
+ PRODUCTVERSION LEONIDATRAINER_VERSION_MAJOR,LEONIDATRAINER_VERSION_MINOR,LEONIDATRAINER_VERSION_PATCH,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -21,14 +21,14 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", NEONDRIVE_COMPANY
-            VALUE "FileDescription", "NeonDrive - DirectX 12 single-player trainer & menu"
+            VALUE "CompanyName", LEONIDATRAINER_COMPANY
+            VALUE "FileDescription", "Leonida Trainer - DirectX 12 single-player trainer & menu"
             VALUE "LegalCopyright", "Copyright (C) 2026 PEVsufferer; modified 2026 Manixpcshot - GPL-3.0-or-later"
-            VALUE "FileVersion", NEONDRIVE_VERSION_STRING
-            VALUE "InternalName", "NeonDrive"
-            VALUE "OriginalFilename", "NeonDrive.asi"
-            VALUE "ProductName", NEONDRIVE_PRODUCT
-            VALUE "ProductVersion", NEONDRIVE_VERSION_STRING
+            VALUE "FileVersion", LEONIDATRAINER_VERSION_STRING
+            VALUE "InternalName", "Leonida Trainer"
+            VALUE "OriginalFilename", "LeonidaTrainer.asi"
+            VALUE "ProductName", LEONIDATRAINER_PRODUCT
+            VALUE "ProductVersion", LEONIDATRAINER_VERSION_STRING
         END
     END
     BLOCK "VarFileInfo"

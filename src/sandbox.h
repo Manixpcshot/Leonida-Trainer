@@ -122,7 +122,7 @@ enum class SandboxCmd : uint8_t {
     GoLandmark,        // a: index into kLandmarks
     Nudge,             // a: 0 forward, 1 up
     AddCash,           // a: index into kCashPresets
-    DeleteSpawned,     // every vehicle NeonDrive spawned, a few per tick
+    DeleteSpawned,     // every vehicle Leonida Trainer spawned, a few per tick
     ResetStuck,        // cancel pending spawn / seat / teleport / cash / paint and free the player
     UnlockVehicle,     // current (or last spawned) vehicle
     HotwireVehicle,
@@ -175,10 +175,10 @@ inline std::string DropCollectibleLabel(std::string_view category) {
 // is ever hashed and sent to the engine. Pure.
 bool IsSafeModelName(std::string_view name) noexcept;
 
-inline constexpr size_t kMaxTrackedSpawns = 8;  // spawning past this deletes the oldest NeonDrive vehicle
+inline constexpr size_t kMaxTrackedSpawns = 8;  // spawning past this deletes the oldest Leonida Trainer vehicle
 inline constexpr size_t kDeletesPerTick = 2;    // entity deletions per script tick, so a batch never stalls one
 
-// Vehicles NeonDrive spawned, oldest first. Pure, so its caps are unit tested.
+// Vehicles Leonida Trainer spawned, oldest first. Pure, so its caps are unit tested.
 class SpawnTracker {
 public:
     // Tracks `h`; returns the oldest tracked vehicles over kMaxTrackedSpawns (never `keep`) for deletion.

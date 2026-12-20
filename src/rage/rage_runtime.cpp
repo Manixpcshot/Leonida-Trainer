@@ -39,7 +39,7 @@ namespace {
 class ScriptHookLock {
 public:
     explicit ScriptHookLock(DWORD timeoutMs) noexcept
-        : mutex_(CreateMutexW(nullptr, FALSE, L"Local\\NeonDrive_ScriptHook_Lock")) {
+        : mutex_(CreateMutexW(nullptr, FALSE, L"Local\\Leonida Trainer_ScriptHook_Lock")) {
         if (mutex_ != nullptr) {
             const DWORD r = WaitForSingleObject(mutex_, timeoutMs);
             owned_ = (r == WAIT_OBJECT_0 || r == WAIT_ABANDONED);

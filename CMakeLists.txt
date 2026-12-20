@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(NeonDrive VERSION 1.0.0 LANGUAGES C CXX)
+project(LeonidaTrainer VERSION 1.1.0 LANGUAGES C CXX)
 
 # One version source: project(VERSION) (+ prerelease suffix) -> build/gen/version.h, used by code, version.rc and packaging.
-set(NEONDRIVE_VERSION_SUFFIX "")
+set(LEONIDATRAINER_VERSION_SUFFIX "")
 configure_file(src/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/gen/version.h" @ONLY)
 include_directories("${CMAKE_CURRENT_BINARY_DIR}/gen")
 
@@ -49,7 +49,7 @@ target_include_directories(imgui_dx12 PUBLIC
 # The backend would poll XInput itself (through our hook, and stalling on empty slots).
 target_compile_definitions(imgui_dx12 PRIVATE IMGUI_IMPL_WIN32_DISABLE_GAMEPAD)
 
-add_library(NeonDrive SHARED
+add_library(LeonidaTrainer SHARED
     src/dllmain.cpp
     src/backend.h
     src/backend.cpp
@@ -85,24 +85,24 @@ add_library(NeonDrive SHARED
     src/version.rc
 )
 
-set_target_properties(NeonDrive PROPERTIES
+set_target_properties(LeonidaTrainer PROPERTIES
     C_STANDARD 11
     COMPILE_WARNING_AS_ERROR ON
-    OUTPUT_NAME "NeonDrive"
+    OUTPUT_NAME "LeonidaTrainer"
     PREFIX ""
     SUFFIX ".asi"
 )
 
-target_include_directories(NeonDrive PRIVATE src third_party/vise)
+target_include_directories(LeonidaTrainer PRIVATE src third_party/vise)
 
-set(NEONDRIVE_DEFS WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
-target_compile_definitions(NeonDrive PRIVATE ${NEONDRIVE_DEFS})
+set(LEONIDATRAINER_DEFS WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+target_compile_definitions(LeonidaTrainer PRIVATE ${LEONIDATRAINER_DEFS})
 
 if(MSVC)
-    target_compile_options(NeonDrive PRIVATE /W4 /permissive- /EHsc /utf-8)
+    target_compile_options(LeonidaTrainer PRIVATE /W4 /permissive- /EHsc /utf-8)
 endif()
 
-target_link_libraries(NeonDrive PRIVATE
+target_link_libraries(LeonidaTrainer PRIVATE
     minhook
     imgui_dx12
     d3d12.lib
@@ -111,22 +111,22 @@ target_link_libraries(NeonDrive PRIVATE
     delayimp.lib
 )
 # Direct3D is bound only after the host has loaded it (see dllmain.cpp).
-target_link_options(NeonDrive PRIVATE /DELAYLOAD:d3d12.dll /DELAYLOAD:dxgi.dll)
+target_link_options(LeonidaTrainer PRIVATE /DELAYLOAD:d3d12.dll /DELAYLOAD:dxgi.dll)
 
 # Local DX12 test host for live checks (build output only, never packaged).
-add_executable(NeonDriveTestHost WIN32 tests/dx12_test_host.cpp)
-target_compile_definitions(NeonDriveTestHost PRIVATE ${NEONDRIVE_DEFS})
-set_target_properties(NeonDriveTestHost PROPERTIES COMPILE_WARNING_AS_ERROR ON)
+add_executable(LeonidaTrainerTestHost WIN32 tests/dx12_test_host.cpp)
+target_compile_definitions(LeonidaTrainerTestHost PRIVATE ${LEONIDATRAINER_DEFS})
+set_target_properties(LeonidaTrainerTestHost PROPERTIES COMPILE_WARNING_AS_ERROR ON)
 if(MSVC)
-    target_compile_options(NeonDriveTestHost PRIVATE /W4 /permissive- /EHsc /utf-8)
+    target_compile_options(LeonidaTrainerTestHost PRIVATE /W4 /permissive- /EHsc /utf-8)
 endif()
-target_link_libraries(NeonDriveTestHost PRIVATE d3d12.lib dxgi.lib)
-add_dependencies(NeonDriveTestHost NeonDrive)
+target_link_libraries(LeonidaTrainerTestHost PRIVATE d3d12.lib dxgi.lib)
+add_dependencies(LeonidaTrainerTestHost LeonidaTrainer)
 
 # Self-checks: config, menu input, sandbox logic against a mock host, runtime hook, waypoints, runtime detection.
 enable_testing()
-add_executable(neondrive_tests
-    tests/neondrive_tests.cpp
+add_executable(leonidatrainer_tests
+    tests/leonidatrainer_tests.cpp
     src/backend.cpp
     src/config.cpp
     src/waypoints.cpp
@@ -138,16 +138,16 @@ add_executable(neondrive_tests
     src/search.h
     src/search.cpp
 )
-target_include_directories(neondrive_tests PRIVATE src third_party/vise)
-set_target_properties(neondrive_tests PROPERTIES COMPILE_WARNING_AS_ERROR ON)
-target_compile_definitions(neondrive_tests PRIVATE ${NEONDRIVE_DEFS} NEONDRIVE_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_include_directories(leonidatrainer_tests PRIVATE src third_party/vise)
+set_target_properties(leonidatrainer_tests PROPERTIES COMPILE_WARNING_AS_ERROR ON)
+target_compile_definitions(leonidatrainer_tests PRIVATE ${LEONIDATRAINER_DEFS} LEONIDATRAINER_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 if(MSVC)
-    target_compile_options(neondrive_tests PRIVATE /W4 /permissive- /EHsc /utf-8)
+    target_compile_options(leonidatrainer_tests PRIVATE /W4 /permissive- /EHsc /utf-8)
 endif()
-add_test(NAME neondrive_tests COMMAND neondrive_tests)
+add_test(NAME leonidatrainer_tests COMMAND leonidatrainer_tests)
 
 # Cleanliness: no proprietary names or personal paths in sources or shipped binaries.
 add_test(NAME name_scan COMMAND ${CMAKE_COMMAND}
     -DROOT=${CMAKE_SOURCE_DIR}
-    -DBINARIES=$<TARGET_FILE:NeonDrive>
+    -DBINARIES=$<TARGET_FILE:LeonidaTrainer>
     -P ${CMAKE_SOURCE_DIR}/tests/name_scan.cmake)

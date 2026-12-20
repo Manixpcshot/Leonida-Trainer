@@ -62,8 +62,8 @@ extern "C" __declspec(dllexport) void InitializeASI() {
 
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID /*reserved*/) {
     if (reason == DLL_PROCESS_ATTACH) {
-        (void)nd::AnchorIdentity();
-        OutputDebugStringA(ND_BANNER "\n");
+        (void)lt::AnchorIdentity();
+        OutputDebugStringA(LT_BANNER "\n");
         g_module = hModule;
         DisableThreadLibraryCalls(hModule);
         const auto bootstrap = [](LPVOID) -> DWORD {

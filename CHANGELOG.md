@@ -1,35 +1,57 @@
 # Changelog
 
-All notable changes to NeonDrive. Entries below **1.0.0 (upstream 1.2.1)** describe the
+All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
+
+## [1.1.0] - 2026-12-20
+
+The project is now **Leonida Trainer**: new name, new artwork, a Rust setup and a glass overlay.
+
+### Changed
+- Renamed everywhere to **Leonida Trainer**: plugin `LeonidaTrainer.asi`, settings in
+  `%LOCALAPPDATA%\Leonida Trainer\` (`LeonidaTrainer.ini`, `LeonidaTrainerWaypoints.ini`),
+  CMake targets, CI artifacts and the release assets.
+- New banner, logo and app icon for the new name (regenerate with `python tools/make_assets.py`).
+- The release workflow now publishes on **every** change: `v*` tags create versioned releases and
+  every push to `main` refreshes the rolling `latest-build` prerelease.
+
+### Added
+- **`installer/` — Rust setup** (`LeonidaTrainer-Setup.exe`): asks for the Vodka launcher folder
+  first, checks and installs the Visual C++ runtime online when it is missing, then installs the
+  trainer either **offline** (the build baked into the exe) or **online** (newest GitHub release
+  zip). Optional one-click Ultimate ASI Loader install when the folder has no loader.
+- **Glass overlay design**: the synthwave backdrop (sun glow, perspective grid, vignette) is drawn
+  behind the menu, rows are translucent rounded glass cards with a magenta selection glow, and the
+  panel, footer and pills use the same smoked-glass treatment. Toggle with **Neon Backdrop**.
+- `backdrop` ini key for the backdrop toggle.
 
 ## [1.0.0] - 2026-12-20
 
-First NeonDrive release. A renamed, rebranded build of VImenu 1.2.1 with the design and
+First Leonida Trainer release. A renamed, rebranded build of VImenu 1.2.1 with the design and
 features unchanged.
 
 ### Changed
-- Product renamed to **NeonDrive**: plugin is now `NeonDrive.asi`, settings live in
-  `%LOCALAPPDATA%\NeonDrive\` as `NeonDrive.ini` and `NeonDriveWaypoints.ini`.
+- Product renamed to **Leonida Trainer**: plugin is now `LeonidaTrainer.asi`, settings live in
+  `%LOCALAPPDATA%\Leonida Trainer\` as `LeonidaTrainer.ini` and `LeonidaTrainerWaypoints.ini`.
 - New synthwave banner and icon; the in-game overlay header still draws the same neon
   sunset, palm silhouettes and skyline, with the new name.
-- Build, packaging and CI renamed to `NeonDrive` (`NeonDrive-v<version>-win64.zip`); the
+- Build, packaging and CI renamed to `Leonida Trainer` (`LeonidaTrainer-v<version>-win64.zip`); the
   version series restarts at `1.0.0`.
 - Theme preset `Vice Sunset` renamed to `Sunset Drive`.
-- PE identity section (`.ndinfo`) and the VISE plugin info now report NeonDrive /
+- PE identity section (`.ltinfo`) and the VISE plugin info now report Leonida Trainer /
   Manixpcshot, and credit the upstream project.
 
 ### Kept
 - GPL-3.0-or-later license, upstream copyright notices and the MIT third-party notices.
 - Every gameplay feature, the VISE / Standalone ASI runtimes and the `/W4 /WX` self-tests
-  (`neondrive_tests`, including the proprietary-name scan).
+  (`leonidatrainer_tests`, including the proprietary-name scan).
 
 ## Upstream history
 
 ## [1.2.1] - 2026-12-13
 
 ### Fixed
-- Installing and restoring the shared script-tick hook now holds the `Local\NeonDrive_ScriptHook_Lock` mutex (bounded wait), so NeonDrive, ViceCam and ViceDrive never patch the hook at the same time, whatever order they load in.
+- Installing and restoring the shared script-tick hook now holds the `Local\Leonida Trainer_ScriptHook_Lock` mutex (bounded wait), so Leonida Trainer, ViceCam and ViceDrive never patch the hook at the same time, whatever order they load in.
 
 ## [1.2.0-rc.2] - 2026-12-12
 
@@ -38,7 +60,7 @@ features unchanged.
 Everything in 1.2.0-rc.1 below, plus:
 
 ### Added
-- **Drop Collectibles on Player** on the Collectibles page: one row per collectible category (Trading Cards, Flamingos, Watches, Underwater Items, Buried Treasure, Books & Magazines) and **Drop All Collectibles on Me**. Quick-Search (`F3` / `Y`) finds them. Until the collectibles' pickup models are in the VISE headers they are `[Pending VISE Opcode]` rows: selecting one writes a `NeonDrive pending: ...` line to the host log and sends nothing to the game.
+- **Drop Collectibles on Player** on the Collectibles page: one row per collectible category (Trading Cards, Flamingos, Watches, Underwater Items, Buried Treasure, Books & Magazines) and **Drop All Collectibles on Me**. Quick-Search (`F3` / `Y`) finds them. Until the collectibles' pickup models are in the VISE headers they are `[Pending VISE Opcode]` rows: selecting one writes a `Leonida Trainer pending: ...` line to the host log and sends nothing to the game.
 
 ## [1.2.0-rc.1] - 2026-12-12
 
@@ -47,19 +69,19 @@ Everything in 1.2.0-rc.1 below, plus:
 ### Changed
 - **`Esc` is a Back key inside the menu** (with `Backspace` and `Numpad 0`): one page up, then close. While the menu is open the game never sees it, including the press that closes the menu; with the menu closed it opens the pause menu as before. `Esc` also cancels key capture.
 - Cash presets first go through the game's inventory transaction queue and check the balance the game's scripts read; the direct wallet write is only the fallback.
-- Spawn, seating, cash, teleport, paint and weapon removal each write one-line evidence logs (`NeonDrive ...`) to the host log.
+- Spawn, seating, cash, teleport, paint and weapon removal each write one-line evidence logs (`Leonida Trainer ...`) to the host log.
 
 ### Added
 - **Quick-Search** (`F3` / `Y`): a fuzzy filter over every menu row plus all catalog vehicles, weapons, landmarks and saved locations. Results keep their actions.
-- **Anti-crash sanitizer**: model names are checked (letters, digits, `_`, 1-63 characters) before anything is hashed. NeonDrive keeps at most 8 spawned vehicles and deletes the oldest, two deletions per tick. A vehicle created after its spawn timed out is found and deleted. **Reset Stuck State** cancels everything pending and frees the player, and a 40 s watchdog resets pending work that never finishes.
+- **Anti-crash sanitizer**: model names are checked (letters, digits, `_`, 1-63 characters) before anything is hashed. Leonida Trainer keeps at most 8 spawned vehicles and deletes the oldest, two deletions per tick. A vehicle created after its spawn timed out is found and deleted. **Reset Stuck State** cancels everything pending and frees the player, and a 40 s watchdog resets pending work that never finishes.
 - **Bookmark Map Waypoint** saves the map marker as a location. Waypoint teleports probe the ground from 1,000 m down in more steps.
 - **Force Unlock**, **Hotwire**, **Strip GPS Trackers** (Standard / Advanced) and an **Auto Unlock & Hotwire** toggle on the Vehicle page.
 - **Wardrobe & Swap** page: Switch Protagonist (`_CHANGE_PLAYER_TO_PED`, only when the game reports the partner ready), loaded outfit presets (read-only scan, then `_SET_PRESET_OUTFIT_FOR_PED`, pick or random) and Clean Outfit.
 - **Bodyguards** page: recruit the nearest pedestrian (ped-pool scan, at most 6) into the player's group and relationship group, with combat attributes, a chosen weapon and five formations. Also Police Ignore Me, Everyone Ignores Me, and Dismiss All, which lets bodyguards go instead of deleting them.
 - **Story Cheats** page: screen filters (timecycle modifiers), explosive and fire ammo, Ghost Town, Chaos Traffic and Lightning Strike. A unit test keeps the native that marks the save as cheated out of the sources.
 - Rows marked `[Pending VISE Opcode]` are safe no-ops that only log. They cover features whose opcodes or data are not in the VISE headers yet: animal and pedestrian ped swap, single clothing pieces, spawning new bodyguards, explosive melee, collectible pull and the target radar.
-- Provenance: the DLL's version resource names PEVsufferer, the repository and GPL-3.0, and a read-only `.ndinfo` PE section holds the project, version, author, repository and license. The host log and the debugger output print the credit line at load.
-- The footer always shows `NeonDrive by PEVsufferer - https://github.com/PEVsufferer/NeonDrive`. **Show Footer Key Hints** now hides only the key legend.
+- Provenance: the DLL's version resource names PEVsufferer, the repository and GPL-3.0, and a read-only `.ltinfo` PE section holds the project, version, author, repository and license. The host log and the debugger output print the credit line at load.
+- The footer always shows `Leonida Trainer by PEVsufferer - https://github.com/PEVsufferer/Leonida Trainer`. **Show Footer Key Hints** now hides only the key legend.
 - **Car Flight** on the Vehicle page with Normal, Fast and Supersonic speeds: W / S or left stick thrust, A / D turn, Num 8 / Num 5 or right stick pitch, Space / RT up, Shift / LT down.
 - **Currency / ATM** page with four fixed amounts. The balance before and after is shown and logged.
 
@@ -70,7 +92,7 @@ Everything in 1.2.0-rc.1 below, plus:
 - Paint presets replace the paint already on the vehicle, no longer overwrite the primary colour with the secondary one, and work on the last spawned vehicle when on foot.
 - Engine power, God Mode and ammo effects no longer stay on a vehicle or character you have left, and a second teleport releases the entity the first one froze.
 - Losing the graphics device or swap chain with the menu open no longer leaves game input blocked.
-- The "Disabled" controller combo now survives a reload, and `nan` in `NeonDrive.ini` is ignored.
+- The "Disabled" controller combo now survives a reload, and `nan` in `LeonidaTrainer.ini` is ignored.
 - Vehicles are aimed along the engine's forward vector and moved to the aimed spot once created, so they no longer appear behind the player.
 - Spawn Inside unlocks the vehicle and uses only the warp task (with `SET_PED_INTO_VEHICLE` once, late, as a last resort), which no longer cancels the warp. Two new vehicles of the same model nearby are no longer confused.
 - Quick key taps in the menu are no longer lost at low frame rates, and empty controller slots are no longer probed every frame.
@@ -84,13 +106,13 @@ Everything in 1.2.0-rc.1 below, plus:
 ## v1.1.0
 
 ### Changed
-- NeonDrive now loads as a standard ASI plugin (Ultimate ASI Loader or similar) or as a VISE plugin. Releases ship `NeonDrive-v<version>-win64.zip` with `NeonDrive.asi` and the license files.
+- Leonida Trainer now loads as a standard ASI plugin (Ultimate ASI Loader or similar) or as a VISE plugin. Releases ship `LeonidaTrainer-v<version>-win64.zip` with `LeonidaTrainer.asi` and the license files.
 - `InitializeASI` export; hooks are installed only once Direct3D 12 and a game window are up.
 - Under VISE, script ticks and natives go through the VISE host. **Settings & Bindings** shows the active runtime.
 - "Start Menu Open on Inject" and "Default God Mode on Inject" are now "... on Load" (same INI keys).
 
 ### Removed
-- `NeonDriveLauncher.exe` and process injection.
+- `Leonida TrainerLauncher.exe` and process injection.
 
 ## v1.0.2
 
@@ -99,8 +121,8 @@ Everything in 1.2.0-rc.1 below, plus:
 - **`README.md` visual showcase** with sanitized `docs/images/overlay.png` and `docs/images/launcher.png` screenshots and an opening overview.
 
 ### Changed
-- **In-Game Overlay UI overhaul:** Refined the retro-synthwave sunset & palm-tree cityscape banner with rounded top corners and cyan-glowing `NeonDrive` cursive logo, updated the `[1/11]` index bar, `#C8209A` magenta highlight bar, `SETTINGS & BINDINGS` category, glowing green `ENABLED` / dark bordered `DISABLED` status pills, and dynamic footer key-hint bar.
-- **Launcher UI overhaul (`NeonDriveLauncher.exe`):** Switched to the `#12131E` dark navy/charcoal palette with a cyan-to-magenta neon gradient outer border, 3-button custom title bar, synthwave `V` palm-tree emblem, bright magenta/cyan action buttons, glowing cyan pill switches, `ACTIVE PROCESSES` table with magenta-outlined `REFRESH`, `LOG OUTPUT`, and `SETTINGS` card.
+- **In-Game Overlay UI overhaul:** Refined the retro-synthwave sunset & palm-tree cityscape banner with rounded top corners and cyan-glowing `Leonida Trainer` cursive logo, updated the `[1/11]` index bar, `#C8209A` magenta highlight bar, `SETTINGS & BINDINGS` category, glowing green `ENABLED` / dark bordered `DISABLED` status pills, and dynamic footer key-hint bar.
+- **Launcher UI overhaul (`Leonida TrainerLauncher.exe`):** Switched to the `#12131E` dark navy/charcoal palette with a cyan-to-magenta neon gradient outer border, 3-button custom title bar, synthwave `V` palm-tree emblem, bright magenta/cyan action buttons, glowing cyan pill switches, `ACTIVE PROCESSES` table with magenta-outlined `REFRESH`, `LOG OUTPUT`, and `SETTINGS` card.
 
 ## v1.0.1
 
@@ -109,18 +131,18 @@ Everything in 1.2.0-rc.1 below, plus:
   (`RB + X`, `LB + DPAD DOWN`, `RB + DPAD RIGHT`, disabled), theme presets (Synthwave Neon, Vice Sunset, Midnight Cyan,
   Monochrome Carbon, Custom) with RGB accent steppers, overlay scale, background opacity, visible rows, position and
   X/Y offsets, header banner and footer hint toggles, startup defaults (menu open, God Mode, spawn inside, despawn
-  previous), noclip base speed and sprint cap. Save / reload / reset actions; everything persists to `NeonDrive.ini`.
+  previous), noclip base speed and sprint cap. Save / reload / reset actions; everything persists to `LeonidaTrainer.ini`.
 - **God Mode** now also locks armour, stamina, breath and the special ability bar at maximum every tick, and re-applies
   them when switching characters.
 - **Launcher:** Active Processes list with `PROCESS` / `PID` / `STATE` / `WINDOW` columns, striping, selection and hover
   states, a scrollbar, a Refresh button and a SHOW ALL PROCESSES toggle (double-click a row to inject). Larger activity
   log with timestamps and `[INFO]` / `[HOOK]` / `[OK]` / `[WARN]` / `[ERR]` tags. The SETTINGS card reads
-  `NeonDrive.ini` live (toggle key, noclip key, controller combo, theme, auto-inject).
+  `LeonidaTrainer.ini` live (toggle key, noclip key, controller combo, theme, auto-inject).
 - Left / Right (and `Numpad 4` / `Numpad 6`) switch category on toggle and action rows; `Numpad 0` is a Back key.
 
 ### Changed
 - Default menu key is now **`F8`** (was `F4`). It is ignored while `Alt` is held, so `Alt+F4` always reaches Windows.
-  Existing `NeonDrive.ini` files keep their current key.
+  Existing `LeonidaTrainer.ini` files keep their current key.
 - **`Esc` belongs to the game again**: it is no longer a menu Back key and is no longer swallowed, so the pause menu
   works normally. Back is `Backspace`, `Numpad 0` or controller `B`.
 - **Instant Brake** is a toggle: while on and driving, forward speed is held at 0 every tick.

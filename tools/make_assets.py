@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Rebuild the NeonDrive artwork: assets/banner.png, assets/logo.png and assets/app.ico.
+"""Rebuild the LeonidaTrainer artwork: assets/banner.png, assets/logo.png and assets/app.ico.
 
-    python tools/make_assets.py [--name NeonDrive] [--subtitle "Trainer & Menu"]
+    python tools/make_assets.py [--name LeonidaTrainer] [--subtitle "Trainer & Menu"]
 
 The synthwave look is unchanged from the design the project started with: dark plum
 backdrop, magenta top rule, neon script wordmark, cyan subtitle, mono tagline and the
@@ -122,8 +122,12 @@ def build_banner(name: str, subtitle: str, tagline: str) -> Image.Image:
 
     x_left = 378
 
-    # Wordmark: neon script, magenta-to-coral gradient, cyan glow, dark inner outline.
-    title_font = font("Pacifico.ttf", 104)
+    # Wordmark: neon script, magenta-to-coral gradient, cyan glow, dark inner outline. Long names
+    # shrink instead of running into the stripes.
+    title_px = 104
+    while title_px > 40 and font("Pacifico.ttf", title_px).getlength(name) > (W - x_left - 56):
+        title_px -= 4
+    title_font = font("Pacifico.ttf", title_px)
     tmask = text_mask(name, title_font)
     tw, th = tmask.size
     ty = 66
@@ -184,11 +188,49 @@ def build_logo(size: int = 512) -> Image.Image:
     return art
 
 
+def build_wallpaper(size=(1600, 1000)) -> Image.Image:
+    """Dark synthwave wall for the setup window: the badge art, blurred back to a backdrop."""
+    art = Image.open(ASSETS / "badge_art.png").convert("RGB")
+    side = min(art.size)
+    art = art.crop(((art.width - side) // 2, (art.height - side) // 2,
+                    (art.width + side) // 2, (art.height + side) // 2))
+    scale = max(size[0] / art.width, size[1] / art.height) * 1.75
+    art = art.resize((int(art.width * scale), int(art.height * scale)), Image.LANCZOS)
+    art = art.filter(ImageFilter.GaussianBlur(16))
+    left = (art.width - size[0]) // 2
+    top = max(0, (art.height - size[1]) // 2 - size[1] // 6)
+    wall = art.crop((left, top, left + size[0], top + size[1])).convert("RGBA")
+
+    # Deep plum wash so white text and glass cards stay readable over it.
+    wash = Image.new("RGBA", size, (10, 6, 18, 168))
+    wall = Image.alpha_composite(wall, wash)
+
+    # Vignette.
+    mask = Image.new("L", size, 0)
+    md = ImageDraw.Draw(mask)
+    md.ellipse((-size[0] * 0.25, -size[1] * 0.35, size[0] * 1.25, size[1] * 1.35), fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(120))
+    dark = Image.new("RGBA", size, (6, 3, 12, 210))
+    wall = Image.composite(wall, dark, mask)
+
+    # Floor grid.
+    grid = Image.new("RGBA", size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(grid)
+    horizon = int(size[1] * 0.72)
+    for i in range(-14, 15):
+        gd.line((size[0] // 2 + i * 150, size[1] + 60, size[0] // 2 + i * 12, horizon), fill=(90, 200, 255, 30), width=2)
+    for i in range(1, 7):
+        y = horizon + int((size[1] - horizon) * (i / 7.0) ** 2.2)
+        gd.line((0, y, size[0], y), fill=(255, 70, 160, 34), width=2)
+    wall = Image.alpha_composite(wall, grid)
+    return wall.convert("RGB")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--name", default="NeonDrive")
-    ap.add_argument("--subtitle", default="Trainer & Menu")
-    ap.add_argument("--tagline", default="single-player  ·  directx 12  ·  v1.0.0")
+    ap.add_argument("--name", default="Leonida Trainer")
+    ap.add_argument("--subtitle", default="single-player sandbox")
+    ap.add_argument("--tagline", default="directx 12  ·  v1.1.0  ·  win64")
     args = ap.parse_args()
 
     banner = build_banner(args.name, args.subtitle, args.tagline)
@@ -196,7 +238,10 @@ def main() -> None:
     logo = build_logo()
     logo.save(ASSETS / "logo.png", optimize=True)
     logo.save(ASSETS / "app.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
-    print("wrote assets/banner.png, assets/logo.png, assets/app.ico")
+    wall_dir = ROOT / "installer" / "assets"
+    wall_dir.mkdir(parents=True, exist_ok=True)
+    build_wallpaper().save(wall_dir / "background.png", optimize=True)
+    print("wrote assets/banner.png, assets/logo.png, assets/app.ico, installer/assets/background.png")
 
 
 if __name__ == "__main__":

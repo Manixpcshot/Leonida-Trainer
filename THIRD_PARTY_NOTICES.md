@@ -1,6 +1,6 @@
 # Third-Party Notices & Attributions
 
-NeonDrive integrates standalone components and SDK interfaces from the following open-source projects.
+Leonida Trainer integrates standalone components and SDK interfaces from the following open-source projects.
 It is itself derived from an open-source project, listed first.
 
 ---
@@ -8,7 +8,7 @@ It is itself derived from an open-source project, listed first.
 ## 0. VImenu (`PEVsufferer/VImenu`)
 
 The upstream project this build is derived from: the overlay design, the menu structure, the
-sandbox/trainer features and the native bridge integration come from VImenu 1.2.1. NeonDrive
+sandbox/trainer features and the native bridge integration come from VImenu 1.2.1. Leonida Trainer
 renames the product, replaces the banner/icon and repackages the build. Sources stay available
 under the same license.
 

@@ -42,7 +42,7 @@ struct ThemePreset {
 };
 inline constexpr int kThemeCustom = 4;
 inline constexpr ThemePreset kThemePresets[] = {
-    { "NeonDrive", { 255, 42, 133 }, { 41, 194, 255 } },  // #FF2A85 / #29C2FF
+    { "Leonida Trainer", { 255, 42, 133 }, { 41, 194, 255 } },  // #FF2A85 / #29C2FF
     { "Sunset Drive", { 255, 105, 60 }, { 255, 205, 90 } },
     { "Midnight Cyan", { 0, 170, 235 }, { 140, 110, 255 } },
     { "Monochrome Carbon", { 105, 105, 118 }, { 205, 205, 215 } },
@@ -66,6 +66,7 @@ struct Config {
     int offsetY = 0;
     bool showBanner = true;
     bool showFooter = true;
+    bool backdrop = true;          // synthwave backdrop behind the overlay
     ControlsConfig controls{};
     ThemeConfig theme{};
     bool startOpen = false;        // open the menu as soon as the overlay is ready
@@ -87,10 +88,10 @@ inline constexpr const char* kPositionNames[] = { "Top-Left", "Top-Right", "Cent
 
 std::filesystem::path GetModuleDirectory(HMODULE hModule);
 std::filesystem::path GetIniPath(const std::filesystem::path& moduleDir);
-// Writes a commented default NeonDrive.ini when none exists, then loads it. Missing or
+// Writes a commented default LeonidaTrainer.ini when none exists, then loads it. Missing or
 // invalid keys keep their defaults; numbers are clamped to sane ranges.
 Config LoadOrCreateConfig(const std::filesystem::path& moduleDir);
-// Writes every setting (keys with a "; label", colours, layout, startup defaults) to NeonDrive.ini.
+// Writes every setting (keys with a "; label", colours, layout, startup defaults) to LeonidaTrainer.ini.
 bool SaveConfig(const std::filesystem::path& moduleDir, const Config& config);
 
 // "W", "f4", "Space", "Insert", "Plus", "0x41" ... -> virtual-key code; 0 when unknown.
