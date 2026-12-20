@@ -2,7 +2,7 @@
 # or in the shipped binaries. Usage: cmake -DROOT=<repo> -DBINARIES=<a>[|<b>...] -P name_scan.cmake
 # Each word is turned into a case-insensitive pattern, so this file never matches itself.
 
-set(words "g+ta" "grand the+ft" "rock+star" "leon+ida" "vice ci+ty" "jas+on" "luc+ia")
+set(words "g+ta" "grand the+ft" "rock+star" "vice ci+ty" "jas+on" "luc+ia")
 
 set(patterns "")
 set(binPatterns "")

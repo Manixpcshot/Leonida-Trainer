@@ -54,7 +54,7 @@ struct RowDef {
     std::function<void(const RowInput&)> act;
 };
 
-// NeonDrive palette: navy #0A0D18 panels, magenta #FF2A85 selection, sky #29C2FF accents, gold #FFB02E sun.
+// Leonida Trainer palette: navy #0A0D18 panels, magenta #FF2A85 selection, sky #29C2FF accents, gold #FFB02E sun.
 ImU32 kColPanel = IM_COL32(10, 13, 24, 228);                // deep smoked navy, alpha follows Background Opacity
 constexpr ImU32 kColRow = IM_COL32(16, 20, 36, 232);
 ImU32 kColIndexBar = IM_COL32(6, 8, 15, 245);
@@ -96,7 +96,7 @@ int g_searchSel = 0;
 int g_searchScroll = 0;
 constexpr size_t kSearchLimit = 40;
 Config* g_cfg = nullptr;            // live config edited by the Settings tab
-std::filesystem::path g_dir;        // where NeonDrive.ini lives
+std::filesystem::path g_dir;        // where LeonidaTrainer.ini lives
 float g_lastPanelH = 640.0f;        // measured last frame, for vertical centring
 
 enum class Capture { None, Menu, Noclip };
@@ -335,7 +335,7 @@ void PollCapture(Config& cfg) {
         (cfg.controls.*(g_capture == Capture::Menu ? &ControlsConfig::keyToggleMenu : &ControlsConfig::keyNoclip)) = vk;
         const bool ok = SaveConfig(g_dir, cfg);  // whole config, so a hot reload cannot drop unsaved edits
         Notice(std::string(g_capture == Capture::Menu ? "Menu key" : "Noclip key") + " bound to " +
-               WideToAscii(FriendlyKeyName(vk)) + (ok ? " and saved" : " (could not save NeonDrive.ini)"));
+               WideToAscii(FriendlyKeyName(vk)) + (ok ? " and saved" : " (could not save LeonidaTrainer.ini)"));
         g_capture = Capture::None;
         return;
     }
@@ -389,11 +389,13 @@ void BuildSettingsRows(std::vector<RowDef>& rows, Config& cfg) {
                           "Fine-tunes the position sideways."));
     rows.push_back(IntRow("Overlay Y Offset", cfg.offsetY, -kOffsetMax, kOffsetMax, 10, "%d px",
                           "Fine-tunes the position up / down."));
-    rows.push_back(Toggle("Show Header Banner", cfg.showBanner, "Shows the NeonDrive banner above the list."));
+    rows.push_back(Toggle("Show Header Banner", cfg.showBanner, "Shows the Leonida Trainer banner above the list."));
+    rows.push_back(Toggle("Neon Backdrop", cfg.backdrop,
+                          "Draws the synthwave backdrop (sun glow, grid, vignette) behind the overlay."));
     rows.push_back(Toggle("Show Footer Key Hints", cfg.showFooter, "Shows the key hints in the bar under the list. The credit line stays either way."));
 
     // Startup & gameplay defaults
-    RowDef startOpen = Toggle("Start Menu Open on Load", cfg.startOpen, "Opens the menu as soon as NeonDrive loads.");
+    RowDef startOpen = Toggle("Start Menu Open on Load", cfg.startOpen, "Opens the menu as soon as Leonida Trainer loads.");
     startOpen.dashedBefore = true;
     rows.push_back(std::move(startOpen));
     rows.push_back(Toggle("Default God Mode on Load", cfg.startGodMode, "God Mode starts enabled."));
@@ -405,15 +407,15 @@ void BuildSettingsRows(std::vector<RowDef>& rows, Config& cfg) {
                             "Top of the Sprint Speed range (1.5x - 4.0x)."));
 
     // Config actions
-    sectionStart(Action("Save Settings to NeonDrive.ini", "SAVE", "Writes every setting on this page to NeonDrive.ini.",
+    sectionStart(Action("Save Settings to LeonidaTrainer.ini", "SAVE", "Writes every setting on this page to LeonidaTrainer.ini.",
                         [&cfg] {
-                            Notice(SaveConfig(g_dir, cfg) ? "Settings saved to NeonDrive.ini"
-                                                          : "Could not write NeonDrive.ini");
+                            Notice(SaveConfig(g_dir, cfg) ? "Settings saved to LeonidaTrainer.ini"
+                                                          : "Could not write LeonidaTrainer.ini");
                         }));
-    rows.push_back(Action("Reload Settings from NeonDrive.ini", "RELOAD", "Discards unsaved changes and re-reads the file.",
+    rows.push_back(Action("Reload Settings from LeonidaTrainer.ini", "RELOAD", "Discards unsaved changes and re-reads the file.",
                           [&cfg] {
                               cfg = LoadOrCreateConfig(g_dir);
-                              Notice("Settings reloaded from NeonDrive.ini");
+                              Notice("Settings reloaded from LeonidaTrainer.ini");
                           }));
     rows.push_back(Action("Reset All Settings to Defaults", "RESET",
                           "Restores every setting to its default (press Save to keep it).", [&cfg] {
@@ -421,7 +423,7 @@ void BuildSettingsRows(std::vector<RowDef>& rows, Config& cfg) {
                               Notice("Defaults restored - Save to keep them");
                           }));
     sectionStart(Value("Runtime", MenuBridge::RuntimeName(),
-                       "VISE: running through the VISE host. Standalone ASI: NeonDrive's own script hook.",
+                       "VISE: running through the VISE host. Standalone ASI: Leonida Trainer's own script hook.",
                        [](const RowInput&) {}));
 }
 
@@ -518,7 +520,7 @@ std::vector<RowDef> BuildRows(SandboxToggles& t, const SandboxSnapshot& snap) {
             rows.push_back(Toggle("Auto Unlock & Hotwire", t.autoHotwire,
                                   "Any vehicle you start to enter is unlocked, needs no keys and has its engine on."));
             rows.push_back(Action("Delete Spawned Vehicles", std::to_string(snap.trackedSpawns),
-                                  "Deletes every vehicle NeonDrive spawned (not the one you sit in). Past 8, the oldest "
+                                  "Deletes every vehicle Leonida Trainer spawned (not the one you sit in). Past 8, the oldest "
                                   "is deleted for you.",
                                   [] { Send(SandboxCmd::DeleteSpawned); }));
             const int count = static_cast<int>(std::size(kPaintPresets));
@@ -624,7 +626,7 @@ std::vector<RowDef> BuildRows(SandboxToggles& t, const SandboxSnapshot& snap) {
                                       }
                                   }));
             rows.push_back(Action("Save Current Location", "SAVE",
-                                  "Saves where you stand, named from the box below, to NeonDriveWaypoints.ini.", [] {
+                                  "Saves where you stand, named from the box below, to LeonidaTrainerWaypoints.ini.", [] {
                                       if (MenuBridge::SaveCurrentLocation(g_locationName)) {
                                           g_locationName[0] = '\0';
                                       }
@@ -823,6 +825,52 @@ void Chevron(ImDrawList* dl, float rightX, float midY, float size, ImU32 col, fl
     dl->AddPolyline(pts, 3, col, ImDrawFlags_None, thick);
 }
 
+// Translucent "glass" card: vertical sheen over the fill, then a 1 px light border. The rounding is
+// preserved by shading the vertices of a filled rounded rect instead of blending a quad.
+void GlassRect(ImDrawList* dl, ImVec2 a, ImVec2 b, float round, ImU32 top, ImU32 bottom, ImU32 border,
+               float s) {
+    const int v0 = dl->VtxBuffer.Size;
+    dl->AddRectFilled(a, b, kColWhite, round);
+    ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, a, ImVec2(a.x, b.y), top, bottom);
+    if (border != 0) {
+        dl->AddRect(a, b, border, round, 0, std::max(1.0f, 1.0f * s));
+    }
+}
+
+// Full-screen synthwave backdrop behind the panel: corner vignette, sunset glow and a perspective
+// grid. Drawn on the background channel, so it never covers the game's own HUD for long.
+void Backdrop(ImVec2 size, float s, ImU32 accent, ImU32 accent2) {
+    if (size.x < 8.0f || size.y < 8.0f) {
+        return;
+    }
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    const float band = std::min(size.x, size.y) * 0.22f;
+    const ImU32 edge = IM_COL32(6, 4, 12, 120);
+    const ImU32 clear = IM_COL32(6, 4, 12, 0);
+    dl->AddRectFilledMultiColor(ImVec2(0.0f, 0.0f), ImVec2(size.x, band), edge, edge, clear, clear);
+    dl->AddRectFilledMultiColor(ImVec2(0.0f, size.y - band), ImVec2(size.x, size.y), clear, clear, edge, edge);
+    dl->AddRectFilledMultiColor(ImVec2(0.0f, 0.0f), ImVec2(band, size.y), edge, clear, clear, edge);
+    dl->AddRectFilledMultiColor(ImVec2(size.x - band, 0.0f), ImVec2(size.x, size.y), clear, edge, edge, clear);
+
+    const ImVec2 sun(size.x * 0.5f, size.y * 0.88f);
+    dl->AddCircleFilled(sun, size.y * 0.40f, (accent2 & 0x00FFFFFFu) | (static_cast<ImU32>(12) << IM_COL32_A_SHIFT), 96);
+    dl->AddCircleFilled(sun, size.y * 0.24f, (accent & 0x00FFFFFFu) | (static_cast<ImU32>(16) << IM_COL32_A_SHIFT), 96);
+
+    const float horizon = size.y * 0.80f;
+    const float step = 64.0f * s;
+    const ImU32 gridCol = (accent2 & 0x00FFFFFFu) | (static_cast<ImU32>(26) << IM_COL32_A_SHIFT);
+    for (float x = -size.x; x < size.x * 2.0f; x += step) {
+        dl->AddLine(ImVec2(x, size.y), ImVec2(size.x * 0.5f + (x - size.x * 0.5f) * 0.12f, horizon), gridCol,
+                    std::max(1.0f, 1.0f * s));
+    }
+    for (int i = 0; i < 6; ++i) {
+        const float t = static_cast<float>(i + 1) / 6.0f;
+        const float y = horizon + (size.y - horizon) * t * t;
+        const ImU32 col = (accent & 0x00FFFFFFu) | (static_cast<ImU32>(30.0f * (1.0f - t) + 8.0f) << IM_COL32_A_SHIFT);
+        dl->AddLine(ImVec2(0.0f, y), ImVec2(size.x, y), col, std::max(1.0f, 1.0f * s));
+    }
+}
+
 // Draws a right-aligned pill ending at rightX; returns its width.
 float Pill(ImDrawList* dl, float rightX, float midY, float fontSize, const char* text, ImU32 fill, ImU32 border,
            ImU32 textCol, float s, ImU32 glowCol = 0, float minW = 0.0f) {
@@ -840,10 +888,10 @@ float Pill(ImDrawList* dl, float rightX, float midY, float fontSize, const char*
         }
     }
     if (fill != 0) {
-        dl->AddRectFilled(a, b, fill, 3.0f * s);
+        dl->AddRectFilled(a, b, fill, 6.0f * s);
     }
     if (border != 0) {
-        dl->AddRect(a, b, border, 3.0f * s, 0, std::max(1.0f, 1.0f * s));
+        dl->AddRect(a, b, border, 6.0f * s, 0, std::max(1.0f, 1.0f * s));
     }
     const float tx = a.x + (w - textW) * 0.5f;
     if (fill != 0 && border == 0) {
@@ -937,9 +985,15 @@ void Banner(ImDrawList* dl, ImVec2 a, ImVec2 b, float s, float roundTop) {
     Palm(dl, ImVec2(a.x + w * 0.95f, b.y + 4.0f * s), h * 0.92f, -0.06f, s);
     Palm(dl, ImVec2(a.x + w * 0.87f, b.y + 4.0f * s), h * 0.64f, -0.10f, s);
 
-    // Bold pink/magenta cursive NeonDrive logo with cyan outer glow and dark inner outline.
-    const float titleSize = h * 0.58f;
-    const char* title = "NeonDrive";
+    // Bold pink/magenta cursive logo with cyan outer glow and dark inner outline. The wordmark
+    // shrinks to fit rather than clipping: the brand is long.
+    const char* title = "Leonida Trainer";
+    float titleSize = h * 0.52f;
+    const float naturalTitleW = TextW(g_script, titleSize, title);
+    const float titleRoom = w * 0.94f;
+    if (naturalTitleW > titleRoom) {
+        titleSize *= titleRoom / naturalTitleW;
+    }
     const float tw = TextW(g_script, titleSize, title);
     const ImVec2 tp(a.x + (w - tw) * 0.5f, a.y + h * 0.02f);
     for (int pass = 0; pass < 3; ++pass) {
@@ -961,7 +1015,7 @@ void Banner(ImDrawList* dl, ImVec2 a, ImVec2 b, float s, float roundTop) {
 
     // Centered white "v<version> • SANDBOX" subtitle.
     const float subSize = h * 0.145f;
-    const char* sub = "v" NEONDRIVE_VERSION_STRING " \xE2\x80\xA2 SANDBOX";
+    const char* sub = "v" LEONIDATRAINER_VERSION_STRING " \xE2\x80\xA2 SANDBOX";
     const float sw = TextW(g_body, subSize, sub);
     const ImVec2 sp(a.x + (w - sw) * 0.5f, b.y - subSize - 10.0f * s);
     for (int i = 0; i < 4; ++i) {
@@ -980,7 +1034,7 @@ void TextBox(const char* id, const char* hint, char* buf, size_t size, float x, 
     ImGui::SetNextItemWidth(w);
     ImGui::PushFont(g_body, 19.0f * s);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f * s, 7.0f * s));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.0f * s);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(1.0f, 1.5f * s));
     ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(10, 6, 18, 245));
     ImGui::PushStyleColor(ImGuiCol_Border, kColCyan);
@@ -1119,6 +1173,9 @@ void Render(bool* open, Config& config) {
     const float displayW = io.DisplaySize.x > 0.0f ? io.DisplaySize.x : 1920.0f;
     const float displayH = io.DisplaySize.y > 0.0f ? io.DisplaySize.y : 1080.0f;
     const float s = std::max(0.5f, (displayH / 1080.0f) * config.menuScale);
+    if (config.backdrop) {
+        Backdrop(io.DisplaySize, s, kColMagenta, kColCyan);
+    }
     const float panelW = std::min(displayW - 64.0f * s, 390.0f * s);
     const float padX = std::round(18.0f * s);
     const float bannerH = config.showBanner ? std::round(panelW * 0.36f) : 0.0f;
@@ -1128,7 +1185,7 @@ void Render(bool* open, Config& config) {
     const float pillSize = 15.0f * s;
     const float pillMinW = std::round(92.0f * s);
     const float smallSize = 15.5f * s;
-    const float panelRound = 3.0f * s;
+    const float panelRound = 10.0f * s;
 
     const float unit = displayH / 1080.0f;  // offsets are pixels at 1080p
     const float margin = std::round(28.0f * s);
@@ -1151,7 +1208,7 @@ void Render(bool* open, Config& config) {
     ImVec2 panelTop(std::round(px), std::round(py));
     float panelBottom = panelTop.y;
 
-    if (ImGui::Begin("##NeonDrive", nullptr, kFlags)) {
+    if (ImGui::Begin("##Leonida Trainer", nullptr, kFlags)) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float w = panelW;
         const ImVec2 top = ImGui::GetCursorScreenPos();
@@ -1248,10 +1305,24 @@ void Render(bool* open, Config& config) {
             }
 
             const bool isSel = sel == i;
+            const float cardRound = 7.0f * s;
+            const ImVec2 cMin(rMin.x + 6.0f * s, rMin.y + 2.0f * s);
+            const ImVec2 cMax(rMax.x - 6.0f * s, rMax.y - 2.0f * s);
             if (isSel) {
-                dl->AddRectFilledMultiColor(rMin, rMax, kColSelectL, kColSelectR, kColSelectR, kColSelectL);
-            } else if (hovered) {
-                dl->AddRectFilled(rMin, rMax, IM_COL32(255, 255, 255, 16));
+                for (int g = 2; g >= 1; --g) {  // magenta halo so the selection glows through the glass
+                    const float e = static_cast<float>(g) * 2.0f * s;
+                    dl->AddRectFilled(ImVec2(cMin.x - e, cMin.y - e), ImVec2(cMax.x + e, cMax.y + e),
+                                      (kColMagenta & 0x00FFFFFFu) | (static_cast<ImU32>(20) << IM_COL32_A_SHIFT),
+                                      cardRound + e);
+                }
+                GlassRect(dl, cMin, cMax, cardRound,
+                          (kColSelectL & 0x00FFFFFFu) | (static_cast<ImU32>(236) << IM_COL32_A_SHIFT),
+                          (kColSelectR & 0x00FFFFFFu) | (static_cast<ImU32>(206) << IM_COL32_A_SHIFT),
+                          IM_COL32(255, 255, 255, 120), s);
+            } else {
+                GlassRect(dl, cMin, cMax, cardRound, IM_COL32(255, 255, 255, hovered ? 30 : 16),
+                          IM_COL32(255, 255, 255, hovered ? 14 : 7),
+                          IM_COL32(255, 255, 255, hovered ? 48 : 26), s);
             }
             const float midY = rMin.y + rowH * 0.5f - (rd.slider >= 0.0f ? 3.0f * s : 0.0f);
             float rightW = 0.0f;
@@ -1349,10 +1420,26 @@ void Render(bool* open, Config& config) {
         panelBottom = bodyBottom;
 
         dl->ChannelsSetCurrent(0);
+        // Soft drop shadow, then the smoked-glass body: dark panel, white sheen at the top edge and a
+        // hairline border that reads as glass over the world behind the overlay.
+        for (int i = 3; i >= 1; --i) {
+            const float e = static_cast<float>(i) * 4.0f * s;
+            dl->AddRectFilled(ImVec2(top.x - e, top.y + bannerH), ImVec2(top.x + w + e, bodyBottom + e),
+                              IM_COL32(4, 2, 8, 20), panelRound + e, ImDrawFlags_RoundCornersBottom);
+        }
         dl->AddRectFilled(ImVec2(top.x, top.y + bannerH), ImVec2(top.x + w, bodyBottom), kColPanel, panelRound,
                           ImDrawFlags_RoundCornersBottom);
+        const float sheenH = std::min(72.0f * s, std::max(0.0f, bodyBottom - (top.y + bannerH)));
+        if (sheenH > 0.0f) {
+            const int v0 = dl->VtxBuffer.Size;
+            dl->AddRectFilled(ImVec2(top.x, top.y + bannerH), ImVec2(top.x + w, top.y + bannerH + sheenH), kColWhite);
+            ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size,
+                                                          ImVec2(top.x, top.y + bannerH),
+                                                          ImVec2(top.x, top.y + bannerH + sheenH),
+                                                          IM_COL32(255, 255, 255, 26), IM_COL32(255, 255, 255, 0));
+        }
         dl->ChannelsMerge();
-        dl->AddRect(top, ImVec2(top.x + w, bodyBottom), IM_COL32(255, 255, 255, 26), panelRound,
+        dl->AddRect(top, ImVec2(top.x + w, bodyBottom), IM_COL32(255, 255, 255, 38), panelRound,
                     ImDrawFlags_RoundCornersAll, std::max(1.0f, 1.0f * s));
 
         g_lastPanelH = bodyBottom - top.y;
@@ -1381,7 +1468,7 @@ void Render(bool* open, Config& config) {
         const float naturalLegend2W = TextW(g_body, footFontSize, legend2.c_str());
         const float creditSize = 12.0f * s;
         const float creditGap = 3.0f * s;
-        const float desiredW = std::max(panelW, TextW(g_body, creditSize, nd::kBanner) + footPadX * 2.0f);
+        const float desiredW = std::max(panelW, TextW(g_body, creditSize, lt::kBanner) + footPadX * 2.0f);
         const float footW = std::min(displayW - margin * 2.0f, desiredW);
         const float footH =
             (hints ? footFontSize * 2.0f + lineGap + creditGap : 0.0f) + creditSize + footPadY * 2.0f;
@@ -1398,11 +1485,11 @@ void Render(bool* open, Config& config) {
         ImGui::SetNextWindowPos(ImVec2(std::round(footX), std::round(footY)), ImGuiCond_Always);
         ImGui::SetNextWindowSize(ImVec2(std::round(footW), std::round(footH)), ImGuiCond_Always);
         constexpr ImGuiWindowFlags kFooterFlags = kFlags | ImGuiWindowFlags_NoInputs;
-        if (ImGui::Begin("##NeonDriveFooter", nullptr, kFooterFlags)) {
+        if (ImGui::Begin("##Leonida TrainerFooter", nullptr, kFooterFlags)) {
             ImDrawList* fdl = ImGui::GetWindowDrawList();
             const ImVec2 f = ImGui::GetCursorScreenPos();
-            fdl->AddRectFilled(f, ImVec2(f.x + footW, f.y + footH), kColFooter, 5.0f * s);
-            fdl->AddRect(f, ImVec2(f.x + footW, f.y + footH), IM_COL32(255, 255, 255, 20), 5.0f * s, 0, 1.0f);
+            GlassRect(fdl, f, ImVec2(f.x + footW, f.y + footH), 9.0f * s, kColFooter, kColFooter,
+                      IM_COL32(255, 255, 255, 34), s);
             if (hints) {
                 float lx = f.x + footPadX;
                 const float ly = f.y + footPadY + (footFontSize - legendSize) * 0.5f;
@@ -1416,7 +1503,7 @@ void Render(bool* open, Config& config) {
                              kColLavender, counter);
             }
             fdl->AddText(g_body, creditSize,
-                         ImVec2(f.x + footPadX, f.y + footH - footPadY - creditSize), kColSlate, nd::kBanner);
+                         ImVec2(f.x + footPadX, f.y + footH - footPadY - creditSize), kColSlate, lt::kBanner);
             ImGui::Dummy(ImVec2(footW, footH));
         }
         ImGui::End();

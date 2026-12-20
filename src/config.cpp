@@ -14,7 +14,7 @@ namespace vc {
 namespace {
 
 constexpr char kDefaultIni[] =
-    "; NeonDrive configuration. Edits are hot-reloaded while the game runs; the in-game Settings tab writes it too.\n"
+    "; Leonida Trainer configuration. Edits are hot-reloaded while the game runs; the in-game Settings tab writes it too.\n"
     "; Key names: A-Z, 0-9, F1-F24, Space, Shift, Ctrl, Alt, Tab, Insert, Plus, Minus,\n"
     ";            LBracket, RBracket, Up, Down, Left, Right, or hex (0x41).\n"
     "\n"
@@ -27,9 +27,10 @@ constexpr char kDefaultIni[] =
     "offset_y=0\n"
     "show_banner=1\n"
     "show_footer=1\n"
+    "backdrop=1          ; neon backdrop behind the overlay\n"
     "\n"
     "[theme]\n"
-    "preset=0            ; 0 NeonDrive, 1 Sunset Drive, 2 Midnight Cyan, 3 Monochrome Carbon, 4 Custom\n"
+    "preset=0            ; 0 Leonida Trainer, 1 Sunset Drive, 2 Midnight Cyan, 3 Monochrome Carbon, 4 Custom\n"
     "primary=255,42,133\n"
     "secondary=41,194,255\n"
     "\n"
@@ -165,7 +166,7 @@ std::filesystem::path GetModuleDirectory(HMODULE hModule) {
 }
 
 std::filesystem::path GetIniPath(const std::filesystem::path& moduleDir) {
-    return moduleDir / L"NeonDrive.ini";
+    return moduleDir / L"LeonidaTrainer.ini";
 }
 
 uint32_t ParseKey(std::wstring_view name) {
@@ -334,6 +335,7 @@ Config LoadOrCreateConfig(const std::filesystem::path& moduleDir) {
     ReadInt(ini, L"hud", L"offset_y", c.offsetY, -kOffsetMax, kOffsetMax);
     ReadBool(ini, L"hud", L"show_banner", c.showBanner);
     ReadBool(ini, L"hud", L"show_footer", c.showFooter);
+    ReadBool(ini, L"hud", L"backdrop", c.backdrop);
     ReadInt(ini, L"theme", L"preset", c.theme.preset, 0, kThemeCustom);
     ReadRgb(ini, L"theme", L"primary", c.theme.primary);
     ReadRgb(ini, L"theme", L"secondary", c.theme.secondary);
@@ -412,6 +414,7 @@ bool SaveConfig(const std::filesystem::path& moduleDir, const Config& c) {
     ok = WriteKey(ini, L"hud", L"offset_y", std::to_wstring(c.offsetY)) && ok;
     ok = WriteKey(ini, L"hud", L"show_banner", b(c.showBanner)) && ok;
     ok = WriteKey(ini, L"hud", L"show_footer", b(c.showFooter)) && ok;
+    ok = WriteKey(ini, L"hud", L"backdrop", b(c.backdrop)) && ok;
     ok = WriteKey(ini, L"theme", L"preset", std::to_wstring(c.theme.preset)) && ok;
     ok = WriteKey(ini, L"theme", L"primary", Rgb(c.theme.primary)) && ok;
     ok = WriteKey(ini, L"theme", L"secondary", Rgb(c.theme.secondary)) && ok;

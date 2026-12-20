@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Self-checks for NeonDrive's standalone Native Bridge runtime, camera math, session logic,
+// Self-checks for Leonida Trainer's standalone Native Bridge runtime, camera math, session logic,
 // waypoints persistence, config, input curves, and runtime detection. Exit code = failures.
 
 #include "backend.h"
@@ -13,7 +13,7 @@
 #include "rage/vise_sdk.h"
 #include "sandbox.h"
 #include "search.h"
-#include "ndcore.h"
+#include "ltcore.h"
 #include "waypoints.h"
 
 #include <bit>
@@ -239,7 +239,7 @@ void TestInlineHookChaining() {
     CHECK(code[0] == 0xFFu && code[1] == 0x25u);
     CHECK(fn(10) == 21 && g_chainHitsA == 1);
 
-    // 2. Chain second hook (simulating NeonDrive attaching after external VISE).
+    // 2. Chain second hook (simulating Leonida Trainer attaching after external VISE).
     vc::rage::InlineHook hookB;
     CHECK(hookB.Install(code, reinterpret_cast<void*>(&ChainDetourB), expectedPrologue, expectedPrologue.size(),
                         &err, &g_chainOrigB));
@@ -1056,7 +1056,7 @@ void TestSandbox() {
 }
 
 void TestWaypointsPersistence() {
-    const std::filesystem::path dir = TempDir(L"neondrive_wp_tests");
+    const std::filesystem::path dir = TempDir(L"leonidatrainer_wp_tests");
     const std::filesystem::path path = vc::GetWaypointsPath(dir);
     CHECK(vc::LoadWaypoints(path).empty());
 
@@ -1078,20 +1078,20 @@ void TestWaypointsPersistence() {
 
 // The data dir lives under LOCALAPPDATA and is seeded once from a copy beside the .asi, which is never written.
 void TestSuiteDataDir() {
-    const std::filesystem::path root = TempDir(L"neondrive_tests_lad");
-    const std::filesystem::path game = TempDir(L"neondrive_tests_game");
+    const std::filesystem::path root = TempDir(L"leonidatrainer_tests_lad");
+    const std::filesystem::path game = TempDir(L"leonidatrainer_tests_game");
     wchar_t saved[MAX_PATH]{};
     const DWORD had = GetEnvironmentVariableW(L"LOCALAPPDATA", saved, MAX_PATH);
     SetEnvironmentVariableW(L"LOCALAPPDATA", root.c_str());
-    WriteText(game / L"NeonDrive.ini", "[hud]\nopacity=70\n");
-    const std::filesystem::path p = ndcore::DataFile(game, L"NeonDrive", L"NeonDrive.ini");
-    CHECK(p == root / L"NeonDrive" / L"NeonDrive.ini" && std::filesystem::exists(p));
+    WriteText(game / L"LeonidaTrainer.ini", "[hud]\nopacity=70\n");
+    const std::filesystem::path p = ltcore::DataFile(game, L"Leonida Trainer", L"LeonidaTrainer.ini");
+    CHECK(p == root / L"Leonida Trainer" / L"LeonidaTrainer.ini" && std::filesystem::exists(p));
     CHECK(vc::LoadOrCreateConfig(p.parent_path()).opacityPct == 70);  // old settings carried over
-    WriteText(game / L"NeonDrive.ini", "[hud]\nopacity=40\n");
-    CHECK(ndcore::DataFile(game, L"NeonDrive", L"NeonDrive.ini") == p);
+    WriteText(game / L"LeonidaTrainer.ini", "[hud]\nopacity=40\n");
+    CHECK(ltcore::DataFile(game, L"Leonida Trainer", L"LeonidaTrainer.ini") == p);
     CHECK(vc::LoadOrCreateConfig(p.parent_path()).opacityPct == 70);  // seeded once, then the data copy wins
-    CHECK(ndcore::DataFile(game, L"NeonDrive", L"NeonDriveWaypoints.ini").parent_path() == p.parent_path() &&
-          !std::filesystem::exists(p.parent_path() / L"NeonDriveWaypoints.ini"));  // nothing to seed, nothing created
+    CHECK(ltcore::DataFile(game, L"Leonida Trainer", L"LeonidaTrainerWaypoints.ini").parent_path() == p.parent_path() &&
+          !std::filesystem::exists(p.parent_path() / L"LeonidaTrainerWaypoints.ini"));  // nothing to seed, nothing created
     SetEnvironmentVariableW(L"LOCALAPPDATA", had ? saved : nullptr);
 }
 
@@ -1109,10 +1109,10 @@ void TestConfig() {
     CHECK(vc::ParseKey(L"bogus") == 0);
     CHECK(vc::ParseKey(L"") == 0);
 
-    const std::filesystem::path dir = TempDir(L"neondrive_tests");
+    const std::filesystem::path dir = TempDir(L"leonidatrainer_tests");
     const vc::Config c = vc::LoadOrCreateConfig(dir);
     const vc::Config d{};
-    CHECK(std::filesystem::exists(vc::GetIniPath(dir)) && vc::GetIniPath(dir).filename() == L"NeonDrive.ini");
+    CHECK(std::filesystem::exists(vc::GetIniPath(dir)) && vc::GetIniPath(dir).filename() == L"LeonidaTrainer.ini");
     CHECK(Near(c.menuScale, 1.20f) && Near(c.menuScale, d.menuScale));
     // F7 toggles the menu, Ctrl+Shift+N noclip; RB + X on the pad.
     CHECK(c.controls.keyToggleMenu == VK_F7 && c.controls.keyNoclip == 'N' && c.controls.noclipMods == 3 &&
@@ -1134,7 +1134,7 @@ void TestConfig() {
 
     // Every Settings field survives a save / load round trip.
     {
-        const std::filesystem::path dir2 = TempDir(L"neondrive_tests_cfg");
+        const std::filesystem::path dir2 = TempDir(L"leonidatrainer_tests_cfg");
         vc::Config s{};
         s.menuScale = 1.15f;
         s.opacityPct = 70;
@@ -1243,7 +1243,7 @@ void TestRuntimeDetection() {
     CHECK(vise_plugin_init(&host, nullptr) == VISE_ERR_INVALID_ARG);
 
     CHECK(vise_plugin_init(&host, &info) == VISE_OK);
-    CHECK(std::string_view(info.name.data, info.name.len) == "NeonDrive");
+    CHECK(std::string_view(info.name.data, info.name.len) == "Leonida Trainer");
     vc::IGameBackend& backend = vc::DetectRuntime();
     CHECK(std::string_view(backend.Name()) == "VISE");
 
@@ -1616,7 +1616,7 @@ void TestSandboxAdditions() {
         sb.Tick(&host, 0u, {}, none, 0.1f);
         sb.Tick(&host, 0u, {}, none, 0.1f);
         CHECK(!sb.Snapshot().busy);
-        CHECK(world.log.find("NeonDrive seat: player inside vehicle") != std::string::npos);
+        CHECK(world.log.find("Leonida Trainer seat: player inside vehicle") != std::string::npos);
         const int warped = world.warpCalls;
         sb.Tick(&host, 0u, {}, none, 1.0f);
         CHECK(world.warpCalls == warped && world.seatCalls == 0);  // done: no more retries
@@ -1635,7 +1635,7 @@ void TestSandboxAdditions() {
         }
         CHECK(!sb2.Snapshot().busy && sb2.Snapshot().status == "Spawned, but could not seat the player");
         CHECK(stuck.seatCalls == 1 && stuck.warpCalls >= 3);  // the direct seat only once, late
-        CHECK(stuck.log.find("NeonDrive seat: gave up") != std::string::npos);
+        CHECK(stuck.log.find("Leonida Trainer seat: gave up") != std::string::npos);
     }
 
     // Weather applies at once and persists (SET_WEATHER_TYPE replaces the legacy _NOW / _NOW_PERSIST natives).
@@ -1649,7 +1649,7 @@ void TestSandboxAdditions() {
         CHECK(world.weatherHash == vc::kWeathers[1].hash && world.weatherNow && world.weatherPersist);
         CHECK(world.weatherNext == vc::kWeathers[1].hash && world.weatherPrev == vc::kWeathers[1].hash);
         CHECK(!world.weatherLockFlag && !world.weatherFrozen);  // no lock: the game may move on later
-        CHECK(world.log.find("NeonDrive weather: set") != std::string::npos);
+        CHECK(world.log.find("Leonida Trainer weather: set") != std::string::npos);
         w.a = 99;  // out of range: unchanged
         sb.Tick(&host, 0u, {}, { w }, 0.016f);
         CHECK(world.weatherHash == vc::kWeathers[1].hash);
@@ -1986,8 +1986,8 @@ void TestSpawnPlacementAndSeat() {
         sb.Tick(&host, img.Addr(), {}, none, 0.11f);
         CHECK(world.warpCalls == 1 && world.seatCalls == 0 && world.modelReleases == 1);
         CHECK(sb.Snapshot().status == "Spawned testcar");
-        CHECK(world.log.find("NeonDrive spawn: aim from ped") != std::string::npos);
-        CHECK(world.log.find("NeonDrive spawn: vehicle moved to") != std::string::npos);
+        CHECK(world.log.find("Leonida Trainer spawn: aim from ped") != std::string::npos);
+        CHECK(world.log.find("Leonida Trainer spawn: vehicle moved to") != std::string::npos);
     }
 
     // The engine puts the vehicle somewhere else (here 8 m behind the aim): it is moved to where it was aimed.
@@ -2204,7 +2204,7 @@ void TestPaint() {
         sb.Tick(&host, big.Addr(), {}, none, 0.016f);
         CHECK(world.paintSlot1 == 0x01C81D25u && world.paintSlot2 == 0x021E1E24u);
         CHECK(sb.Snapshot().status == "Paint: Racing Red");
-        CHECK(world.log.find("NeonDrive paint: Racing Red on vehicle") != std::string::npos);
+        CHECK(world.log.find("Leonida Trainer paint: Racing Red on vehicle") != std::string::npos);
     }
 
     // On foot: the vehicle spawned last is painted; once it is gone there is nothing to paint.
@@ -2259,9 +2259,9 @@ void TestCurrencyPresets() {
     sb.Tick(&host, img.Addr(), {}, { add }, 0.016f);
     CHECK(g_walletItem[3] == 1'001'234);
     CHECK(sb.Snapshot().status == "Cash: $1,234 -> $1,001,234");
-    CHECK(world.log.find("NeonDrive cash: inventory acquire transaction (CURRENCY_CASH x 1000000) refused") !=
+    CHECK(world.log.find("Leonida Trainer cash: inventory acquire transaction (CURRENCY_CASH x 1000000) refused") !=
           std::string::npos);  // no transaction routines in this image: straight to the direct write
-    CHECK(world.log.find("NeonDrive cash: direct wallet write $1,234 -> $1,001,234") != std::string::npos);
+    CHECK(world.log.find("Leonida Trainer cash: direct wallet write $1,234 -> $1,001,234") != std::string::npos);
 
     add.a = 99;  // not a preset
     sb.Tick(&host, img.Addr(), {}, { add }, 0.016f);
@@ -2299,7 +2299,7 @@ void TestCurrencyPresets() {
         s.Tick(&h, img.Addr(), {}, none, 0.3f);
         CHECK(g_walletItem[3] == 11'234 && !s.Snapshot().busy);
         CHECK(s.Snapshot().status == "Cash: $1,234 -> $11,234");
-        CHECK(w.log.find("NeonDrive cash: transaction credited") != std::string::npos);
+        CHECK(w.log.find("Leonida Trainer cash: transaction credited") != std::string::npos);
         CHECK(w.log.find("direct wallet write") == std::string::npos);
     }
 
@@ -2314,14 +2314,14 @@ void TestCurrencyPresets() {
         g_txCredits = false;
         add.a = 0;
         s.Tick(&h, img.Addr(), {}, { add }, 0.016f);
-        CHECK(w.log.find("NeonDrive cash: +$10,000 requested; wallet before: inventory native=$1,234, item in memory=$1,234") !=
+        CHECK(w.log.find("Leonida Trainer cash: +$10,000 requested; wallet before: inventory native=$1,234, item in memory=$1,234") !=
               std::string::npos);
         for (int i = 0; i < 7; ++i) {
             s.Tick(&h, img.Addr(), {}, none, 0.3f);
         }
         CHECK(g_walletItem[3] == 11'234);
-        CHECK(w.log.find("NeonDrive cash: transaction did not change the balance") != std::string::npos);
-        CHECK(w.log.find("NeonDrive cash: direct wallet write $") != std::string::npos);
+        CHECK(w.log.find("Leonida Trainer cash: transaction did not change the balance") != std::string::npos);
+        CHECK(w.log.find("Leonida Trainer cash: direct wallet write $") != std::string::npos);
         for (int i = 0; i < 5; ++i) {
             s.Tick(&h, img.Addr(), {}, none, 0.3f);
         }
@@ -2692,7 +2692,7 @@ void TestVehicleTrackerHotwire() {
     world.trackerItem = vc::kTrackerAdvanced;
     sb.Tick(&host, 0u, {}, { Cmd(vc::SandboxCmd::StripTrackers) }, 0.016f);
     CHECK(world.trackerItem == 0u && sb.Snapshot().status == "Advanced (red) GPS tracker removed");
-    CHECK(world.log.find("NeonDrive tracker: vehicle") != std::string::npos);
+    CHECK(world.log.find("Leonida Trainer tracker: vehicle") != std::string::npos);
     world.trackerItem = vc::kTrackerStandard;
     sb.Tick(&host, 0u, {}, { Cmd(vc::SandboxCmd::StripTrackers) }, 0.016f);
     CHECK(world.trackerItem == 0u && sb.Snapshot().status == "Standard (yellow) GPS tracker removed");
@@ -2730,7 +2730,7 @@ void TestVehicleTrackerHotwire() {
 }
 
 void TestBookmarks() {
-    const std::filesystem::path dir = TempDir(L"neondrive_bm_tests");
+    const std::filesystem::path dir = TempDir(L"leonidatrainer_bm_tests");
     const std::filesystem::path path = vc::GetWaypointsPath(dir);
     const float nan = std::numeric_limits<float>::quiet_NaN();
     std::vector<vc::Waypoint> wps = {
@@ -2862,7 +2862,7 @@ void TestWardrobeGuardsCheats() {
             sb.Tick(&host, 0u, {}, { d }, 0.016f);
             CHECK(world.nativeCalls - at == perTick);
             CHECK(sb.Snapshot().status == label + ": [Pending VISE Opcode], nothing was sent");
-            CHECK(world.log.find("NeonDrive pending: \"" + label + "\"") != std::string::npos);
+            CHECK(world.log.find("Leonida Trainer pending: \"" + label + "\"") != std::string::npos);
         }
 
         // Quick-Search finds the drop rows among the Collectibles page's other rows.
@@ -2882,7 +2882,7 @@ void TestWardrobeGuardsCheats() {
 // Save-safe: nothing in the sources calls the native that marks the save as cheated.
 void TestSaveSafe() {
     std::vector<std::filesystem::path> files;
-    for (const auto& e : std::filesystem::recursive_directory_iterator(std::filesystem::path(NEONDRIVE_SOURCE_DIR) / "src")) {
+    for (const auto& e : std::filesystem::recursive_directory_iterator(std::filesystem::path(LEONIDATRAINER_SOURCE_DIR) / "src")) {
         if (e.is_regular_file()) {
             files.push_back(e.path());
         }

@@ -7,5 +7,8 @@ out/
 *.pdb
 *.obj
 *.lib
-NeonDrive.ini
-NeonDriveWaypoints.ini
+LeonidaTrainer.ini
+LeonidaTrainerWaypoints.ini
+installer/target/
+installer/assets/LeonidaTrainer.asi
+installer/assets/payload_version.txt

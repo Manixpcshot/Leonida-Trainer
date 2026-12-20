@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "input.h"
 
-#include "ndcore.h"
+#include "ltcore.h"
 
 #include <MinHook.h>
 #include <Xinput.h>
@@ -452,7 +452,7 @@ ScopedPassthrough::~ScopedPassthrough() {
 
 bool Install(HWND gameHwnd) {
     // Other overlays subclass the same window and hook the same user32 exports.
-    const ndcore::ScopedLock installLock(ndcore::kWndProcLock);
+    const ltcore::ScopedLock installLock(ltcore::kWndProcLock);
     HookApi("GetAsyncKeyState", &hkGetAsyncKeyState, g_oGetAsyncKeyState);
     HookApi("GetKeyState", &hkGetKeyState, g_oGetKeyState);
     HookApi("GetKeyboardState", &hkGetKeyboardState, g_oGetKeyboardState);
@@ -538,7 +538,7 @@ void DrainUiMessages(UiMessageFn handler) {
 
 bool RealKeyDown(uint32_t vk) {
     // Straight from win32u: unfiltered even when another mod's GetAsyncKeyState detour sits in front of ours.
-    return ndcore::RawKeyDown(static_cast<int>(vk));
+    return ltcore::RawKeyDown(static_cast<int>(vk));
 }
 
 void ReleaseHeldBack() {

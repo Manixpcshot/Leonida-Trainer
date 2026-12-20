@@ -1,6 +1,6 @@
-# NeonDrive: Architecture
+# Leonida Trainer: Architecture
 
-> NeonDrive is a rebranded build of [VImenu](https://github.com/PEVsufferer/VImenu) (GPL-3.0-or-later).
+> Leonida Trainer is a rebranded build of [VImenu](https://github.com/PEVsufferer/VImenu) (GPL-3.0-or-later).
 > The component map, hook list and threading model below are that project's design, with the
 > names changed; gameplay behaviour is unchanged.
 
@@ -17,7 +17,7 @@
 | `sandbox.cpp` | All game-side logic, run on the script thread through VISE natives |
 | `rage/rage_runtime.cpp`, `rage/inline_hook.cpp` | Chain-safe `scrThread_interp` hook and native invoker |
 | `rage/game_memory.cpp` | Engine routines with no native: vehicle create, weapon acquire, wallet cash, paint catalog |
-| `config.cpp`, `waypoints.cpp` | `NeonDrive.ini` and `NeonDriveWaypoints.ini` |
+| `config.cpp`, `waypoints.cpp` | `LeonidaTrainer.ini` and `LeonidaTrainerWaypoints.ini` |
 
 ## 2. Startup and runtimes
 
@@ -25,7 +25,7 @@
 
 On the first frame `DetectRuntime` picks the backend:
 
-- **VISE:** `vise_plugin_init` registered a tick with a host that has `invoke_native`. The sandbox runs on VISE's ticks and calls through VISE's host table. NeonDrive installs no script hook. The image base for `game_memory.cpp`, which VISE does not expose, comes from the standalone locator.
+- **VISE:** `vise_plugin_init` registered a tick with a host that has `invoke_native`. The sandbox runs on VISE's ticks and calls through VISE's host table. Leonida Trainer installs no script hook. The image base for `game_memory.cpp`, which VISE does not expose, comes from the standalone locator.
 - **Standalone ASI:** `rage_runtime` finds the supported image by PE fingerprint, scans its natives and installs the script-thread hook.
 
 ## 3. Hooks
@@ -49,7 +49,7 @@ On the first frame `DetectRuntime` picks the backend:
   3. re-applies the toggles,
   4. advances the multi-tick jobs (vehicle spawn, weapon grants, teleport streaming).
 - **Device lost:** when Present or ResizeBuffers returns `DXGI_ERROR_DEVICE_REMOVED`, `ResetForDeviceLost` releases every D3D12/DXGI object and lets the next swap chain re-initialize.
-- **Exit:** under the loader lock, NeonDrive only disables its hooks. It never waits on threads or fences.
+- **Exit:** under the loader lock, Leonida Trainer only disables its hooks. It never waits on threads or fences.
 
 ## 5. Sandbox details
 
@@ -67,7 +67,7 @@ On the first frame `DetectRuntime` picks the backend:
 - **Teleport:** a far or waypoint teleport freezes the target and streams a load-scene sphere. Once the scene has loaded (or after 3 s), waypoints and landmarks probe the ground from the sky down and compare it with the water height. The target stays frozen until a surface is found, for at most 8 s.
 - **Vehicle flight:** while on and the player sits in a vehicle, gravity is off and every tick sets rotation and velocity from the input. Gravity comes back on toggle-off, exit, vehicle change or noclip, unless Anti-Gravity holds it. The host accepts no native calls during plugin shutdown, so the first tick after a reload resets gravity instead.
 - **Cash:** an inventory item, not a stat. A preset first submits an inventory acquire transaction for `CURRENCY_CASH`, then watches the balance the game's scripts read (`_INVENTORY_GET_ITEM_QUANTITY_IN_PATHSET`) for 2 s. If it does not move, the wallet item's quantity is written directly, clamped. Every step is logged.
-- **Evidence logs:** spawn, seating, cash, teleport, paint and weapon removal write one `NeonDrive ...` line per step to the host log (`vise.log`).
+- **Evidence logs:** spawn, seating, cash, teleport, paint and weapon removal write one `Leonida Trainer ...` line per step to the host log (`vise.log`).
 
 ## 6. Input
 
@@ -80,7 +80,7 @@ On the first frame `DetectRuntime` picks the backend:
 ## 7. Build and tests
 
 - C++20, static CRT, `/W4 /WX /permissive- /utf-8`. Dependencies: MinHook 1.3.4 and Dear ImGui 1.93.1, via `FetchContent`.
-- `neondrive_tests` covers:
+- `leonidatrainer_tests` covers:
   - the PE and pdata parsers, the scheduler, the fault guard and inline-hook chaining;
   - the sandbox against a mock native host (wanted lock, super-jump impulse and cooldown, spawn validation, timeout and soft failure, teleport, paint matching);
   - menu navigation and tabs, config and waypoint round trips, and runtime detection against a mock VISE host.

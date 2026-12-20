@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 // Who made this binary and where its source is, kept in a read-only PE section of its own
-// (.ndinfo) so any PE viewer can read it.
+// (.ltinfo) so any PE viewer can read it.
 #include "version.h"
 
-#define ND_BANNER "NeonDrive by Manixpcshot - github.com/Manixpcshot"
+#define LT_BANNER "Leonida Trainer by Manixpcshot - github.com/Manixpcshot"
 
-namespace nd {
+namespace lt {
 
-inline constexpr char kBanner[] = ND_BANNER;
+inline constexpr char kBanner[] = LT_BANNER;
 
-#pragma section(".ndinfo", read)
-__declspec(allocate(".ndinfo")) inline const char kIdentity[] =
-    "Project: NeonDrive\n"
-    "Version: " NEONDRIVE_VERSION_STRING "\n"
+#pragma section(".ltinfo", read)
+__declspec(allocate(".ltinfo")) inline const char kIdentity[] =
+    "Project: Leonida Trainer\n"
+    "Version: " LEONIDATRAINER_VERSION_STRING "\n"
     "Author: Manixpcshot\n"
-    "Repository: https://github.com/Manixpcshot (project: NeonDrive)\n"
+    "Repository: https://github.com/Manixpcshot (project: Leonida Trainer)\n"
     "License: GPL-3.0-or-later\n"
     "Based on: VImenu by PEVsufferer (GPL-3.0-or-later)\n";
 

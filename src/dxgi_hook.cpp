@@ -5,7 +5,7 @@
 #include "input.h"
 #include "menu.h"
 #include "menu_bridge.h"
-#include "ndcore.h"
+#include "ltcore.h"
 #include "vtable_indices.h"
 
 #include <MinHook.h>
@@ -360,7 +360,7 @@ void CleanupRenderState(bool waitForGpu = true) {
 }
 
 // Releases all D3D12/DXGI references on DXGI_ERROR_DEVICE_REMOVED / DEVICE_RESET and re-arms
-// ExecuteCommandLists capture so NeonDrive can cleanly re-initialize if the host recreates its device.
+// ExecuteCommandLists capture so Leonida Trainer can cleanly re-initialize if the host recreates its device.
 void ResetForDeviceLost(bool deviceRemoved) {
     SetMenuOpen(false);  // an overlay that may never come back must not keep the host's input blocked
     CleanupRenderState(!deviceRemoved);
@@ -634,7 +634,7 @@ void OnPresent(IDXGISwapChain* pSwapChain, UINT Flags) {
         PollMenuToggle(focused, textInputActive);
         // Ctrl+Shift+N flips free-fly while the menu is closed; the sticks / keys feed it only then.
         if (g_noclipHotkey.Update(
-                focused && ndcore::ChordDown(g_config.controls.keyNoclip, static_cast<unsigned>(g_config.controls.noclipMods)),
+                focused && ltcore::ChordDown(g_config.controls.keyNoclip, static_cast<unsigned>(g_config.controls.noclipMods)),
                 !g_menuOpen)) {
             MenuBridge::ToggleNoclip();
         }
@@ -779,7 +779,7 @@ bool ResolveDummyVtableAddresses() {
     wc.style = CS_HREDRAW | CS_VREDRAW;
     wc.lpfnWndProc = DefWindowProcW;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"NeonDriveDummyClass";
+    wc.lpszClassName = L"LeonidaTrainerDummyClass";
 
     const ATOM atom = RegisterClassExW(&wc);
     if (!atom) {
@@ -787,7 +787,7 @@ bool ResolveDummyVtableAddresses() {
     }
 
     HWND dummyHwnd = CreateWindowExW(
-        0, wc.lpszClassName, L"NeonDriveDummy", WS_OVERLAPPEDWINDOW,
+        0, wc.lpszClassName, L"LeonidaTrainerDummy", WS_OVERLAPPEDWINDOW,
         0, 0, 100, 100, nullptr, nullptr, wc.hInstance, nullptr);
 
     bool ok = false;
@@ -841,10 +841,10 @@ bool ResolveDummyVtableAddresses() {
 } // namespace
 
 void Install(HMODULE hModule) {
-    // Everything NeonDrive writes lives in %LOCALAPPDATA%\NeonDrive\NeonDrive; copies beside the .asi are only read, once.
+    // Everything Leonida Trainer writes lives in %LOCALAPPDATA%\Leonida Trainer\; copies beside the .asi are only read, once.
     const std::filesystem::path moduleDir = GetModuleDirectory(hModule);
-    ndcore::DataFile(moduleDir, L"NeonDrive", L"NeonDriveWaypoints.ini");
-    g_dataDir = ndcore::DataFile(moduleDir, L"NeonDrive", L"NeonDrive.ini").parent_path();
+    ltcore::DataFile(moduleDir, L"Leonida Trainer", L"LeonidaTrainerWaypoints.ini");
+    g_dataDir = ltcore::DataFile(moduleDir, L"Leonida Trainer", L"LeonidaTrainer.ini").parent_path();
     g_config = LoadOrCreateConfig(g_dataDir);
     GetIniWriteTime(g_lastIniWriteTime);
     g_lastIniCheckTick = GetTickCount64();
@@ -854,7 +854,7 @@ void Install(HMODULE hModule) {
     }
 
     // Create+enable must not interleave with another overlay DLL patching the same prologues.
-    const ndcore::ScopedLock hookLock(ndcore::kD3D12HookLock);
+    const ltcore::ScopedLock hookLock(ltcore::kD3D12HookLock);
     if (MH_Initialize() != MH_OK) {
         return;
     }

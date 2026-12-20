@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// COM vtable slots hooked by NeonDrive. Verified at compile time against the SDK's own
+// COM vtable slots hooked by Leonida Trainer. Verified at compile time against the SDK's own
 // C vtable layouts in vtable_check.c, so a wrong index fails the build.
 #define VC_VT_SWAPCHAIN_PRESENT          8   /* IDXGISwapChain::Present */
 #define VC_VT_SWAPCHAIN_RESIZEBUFFERS    13  /* IDXGISwapChain::ResizeBuffers */

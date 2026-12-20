@@ -56,7 +56,7 @@ std::string FmtFloat(float v) {
 } // namespace
 
 std::filesystem::path GetWaypointsPath(const std::filesystem::path& moduleDir) {
-    return moduleDir / L"NeonDriveWaypoints.ini";
+    return moduleDir / L"LeonidaTrainerWaypoints.ini";
 }
 
 std::vector<Waypoint> LoadWaypoints(const std::filesystem::path& path) {
@@ -153,7 +153,7 @@ std::vector<Waypoint> LoadWaypoints(const std::filesystem::path& path) {
 
 bool SaveWaypoints(const std::filesystem::path& path, const std::vector<Waypoint>& waypoints) {
     std::ostringstream ss;
-    ss << "; NeonDrive saved locations\r\n"
+    ss << "; Leonida Trainer saved locations\r\n"
        << "[waypoints]\r\n"
        << "count=" << waypoints.size() << "\r\n";
 

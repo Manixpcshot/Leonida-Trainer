@@ -8,11 +8,11 @@
 #include <filesystem>
 #include <system_error>
 
-namespace ndcore {
+namespace ltcore {
 
 // Named mutexes that serialise installs across overlay DLLs, each of which carries its own MinHook copy.
-inline constexpr wchar_t kD3D12HookLock[] = L"Local\\NeonDrive_D3D12HookInit";
-inline constexpr wchar_t kWndProcLock[] = L"Local\\NeonDrive_WndProcInit";
+inline constexpr wchar_t kD3D12HookLock[] = L"Local\\Leonida Trainer_D3D12HookInit";
+inline constexpr wchar_t kWndProcLock[] = L"Local\\Leonida Trainer_WndProcInit";
 
 class ScopedLock {
 public:
@@ -86,4 +86,4 @@ inline bool ChordDown(unsigned vk, unsigned mods) {
     return vk != 0 && RawKeyDown(static_cast<int>(vk)) && HeldMods() == mods;
 }
 
-} // namespace ndcore
+} // namespace ltcore
