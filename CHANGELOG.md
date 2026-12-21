@@ -3,6 +3,29 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.2.3] - 2026-12-20
+
+Mod pictures, a tidier mods page and another bug pass.
+
+### Added
+- **Thumbnails for every mod.** Each row shows the repository's card image (falling back to the
+  author's avatar, and to the mod's initials on a coloured tile when there is no network). Pictures
+  are fetched once, cropped to a 96 px square and cached in `%LOCALAPPDATA%\Leonida Trainer`.
+- **Refresh** button on the mods page: re-asks GitHub for every mod and refetches missing pictures.
+- The trainer step looks the newest release up by itself the first time you open it, so "Download"
+  is a single click.
+
+### Changed
+- Mods are one tidy row each: 52 px thumbnail, name · author · version/size, state line, action on
+  the right. The page also reports the `mods` folder it writes into.
+
+### Fixed
+- A finished mod install left the progress bar (and its job label) on the trainer step forever.
+- A failed self-update only showed up in a tooltip; it now also sets the status line.
+- ViceHook is detected in `plugins\` too, for VISE installs.
+- `setup.log` no longer grows without limit (it is rotated at 256 kB).
+- The folder typed by hand is remembered too, not only one picked with Browse.
+
 ## [1.2.2] - 2026-12-20
 
 The setup is a four-step wizard with a glass theme.

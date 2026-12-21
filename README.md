@@ -94,8 +94,10 @@ folder; nothing is bundled and each mod stays under its author's license:
 | [Real Car Logos](https://github.com/robin00795/gta6-real-car-logos) | robin00795 | Unpacks to `LeonidaTrainer-mods\RealCarLogos` and opens it: run its `Installer.bat` there (it rebuilds patches from your game, ~3 GB free). |
 | [Persistent Bodyguard](https://github.com/affifuddin-hazam/persistent-bodyguard) | affifuddin-hazam | Copies the zip's `mods/` into `mods/`. Needs ViceHook 0.10+. Menu on `F3`. |
 
-Two of them need [ViceHook](https://github.com/0x000NULL/vicehook); the setup offers an **Install
-ViceHook** button that writes `mods\ViceHook.dll` and `mods\ViceMenu.asi` for you.
+Each row shows the mod's repository picture (or the author's avatar) next to its name, version,
+size and state, and a **Refresh** button re-asks GitHub. Two of them need
+[ViceHook](https://github.com/0x000NULL/vicehook); the setup offers an **Install ViceHook** button
+that writes `mods\ViceHook.dll` and `mods\ViceMenu.asi` for you.
 
 Adding a mod is one entry in the `MODS` table in `installer/src/main.rs` (name, author, repo, the
 asset name pattern, how to unpack it).
