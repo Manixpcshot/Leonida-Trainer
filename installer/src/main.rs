@@ -1869,7 +1869,7 @@ impl App {
             };
             let texture = self.art[index].texture.clone();
 
-            glass_frame(None, 12, 12).show(ui, |ui| {
+            glass_frame(None, 12, 12.0).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let (rect, _) =
                         ui.allocate_exact_size(egui::vec2(52.0, 52.0), egui::Sense::hover());
@@ -2110,12 +2110,14 @@ fn paint_tile(
 ) {
     painter.rect_filled(rect, 10.0, accent.gamma_multiply(0.32));
     match texture {
-        Some(texture) => painter.image(
-            texture.id(),
-            rect,
-            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-            Color32::WHITE,
-        ),
+        Some(texture) => {
+            painter.image(
+                texture.id(),
+                rect,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        }
         None => {
             painter.text(
                 rect.center(),
