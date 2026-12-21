@@ -353,7 +353,10 @@ def page_trainer(sheet: Sheet) -> None:
 
 def page_mods(sheet: Sheet) -> None:
     p = Page(sheet)
-    p.heading("Community mods")
+    sheet.text("Community mods", PAGE[0], p.y, "heading", TEXT)
+    refresh = "Refresh"
+    glass_button(sheet, PAGE[2] - (text_w(refresh, "button") + 28), p.y + 2, refresh)
+    p.y += SIZES["heading"][0] * 1.3 + SPACING
     p.body(
         "Optional. Each one is downloaded from its author's own GitHub release into the launcher's "
         "mods folder."
@@ -361,23 +364,29 @@ def page_mods(sheet: Sheet) -> None:
     p.space(2)
 
     mods = [
-        ("GrandTheftMenu", "by APOTHEKKER", "v0.9.0 · 33 MB", "ready · F5 opens it", OK),
+        ("GrandTheftMenu", "by APOTHEKKER", "v0.9.0 · 33 MB", "ready · F5 opens it", OK, "GT", ACCENT),
         ("Leonida Map Tracker", "by Dimouch-Mod", "v1.34 · 4 MB",
-         "ready · N opens it · needs ViceHook", OK),
-        ("Real Car Logos", "by robin00795", "v1.7 · 304 MB", "ready · runs its own installer", OK),
-        ("Persistent Bodyguard", "by affifuddin-hazam", "v1.1.2 · 2 MB", "installed", OK),
+         "ready · N opens it · needs ViceHook", OK, "LM", TEAL),
+        ("Real Car Logos", "by robin00795", "v1.7 · 304 MB", "ready · runs its own installer", OK,
+         "RC", (198, 140, 255)),
+        ("Persistent Bodyguard", "by affifuddin-hazam", "v1.1.2 · 2 MB", "installed", OK, "PB",
+         WARN),
     ]
-    for name, author, version, state_text, color in mods:
+    for name, author, version, state_text, color, letters, accent in mods:
         box = (PAGE[0], p.y, PAGE[2], p.y + 76)
         sheet.glass(box, radius=12, alpha=12)
-        sheet.text(name, box[0] + 16, box[1] + 12, "strong", TEXT, name=name)
-        sheet.text(author, box[0] + 16, box[1] + 35, "small", MUTED, name=f"author {name}")
+        tile = (box[0] + 12, box[1] + 12, box[0] + 64, box[1] + 64)
+        sheet.glass(tile, radius=10, alpha=90, accent=accent)
+        sheet.text(letters, (tile[0] + tile[2]) / 2, tile[1] + 16, "strong", TEXT, center=True)
+        sheet.text(name, box[0] + 76, box[1] + 12, "strong", TEXT, name=name)
+        sheet.text(author, box[0] + 76 + text_w(name, "strong") + 10, box[1] + 15, "small", MUTED,
+                   name=f"author {name}")
+        sheet.text(version, box[0] + 76 + text_w(name, "strong") + text_w(author, "small") + 22,
+                   box[1] + 15, "small", SMALL_DIM, name=f"version {name}")
+        sheet.text(state_text, box[0] + 76, box[1] + 40, "small", color, name=f"state {name}")
         action = "Reinstall" if state_text == "installed" else "Install"
         width = text_w(action, "button") + 28
-        glass_button(sheet, box[2] - 16 - width, box[1] + 20, action)
-        sheet.text(version, box[2] - 32 - width, box[1] + 24, "small", SMALL_DIM,
-                   name=f"version {name}", right=True)
-        sheet.text(state_text, box[0] + 16, box[1] + 55, "small", color, name=f"state {name}")
+        glass_button(sheet, box[2] - 12 - width, box[1] + 21, action)
         p.y = box[3] + 6
 
     sheet.text("Two of these need ViceHook 0.10+ in the mods folder.", PAGE[0], p.y + 2, "small",

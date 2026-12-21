@@ -15,7 +15,8 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 
 use eframe::egui::{
-    self, Color32, FontFamily, FontId, RichText, TextStyle, TextureHandle, TextureOptions,
+    self, Align2, Color32, FontFamily, FontId, Pos2, Rect, RichText, TextStyle, TextureHandle,
+    TextureOptions,
 };
 
 // ---------------------------------------------------------------- constants
@@ -162,6 +163,7 @@ enum ModMode {
 struct ModEntry {
     name: &'static str,
     author: &'static str,
+    tint: Color32,
     repo: &'static str,
     prefix: &'static str,
     suffix: &'static str,
@@ -181,6 +183,7 @@ const MODS: [ModEntry; 4] = [
     ModEntry {
         name: "GrandTheftMenu",
         author: "APOTHEKKER",
+        tint: Color32::from_rgb(88, 150, 255),
         repo: "APOTHEKKER/GrandTheftMenu",
         prefix: "GTM_v",
         suffix: "_PC-XBOX.zip",
@@ -193,6 +196,7 @@ const MODS: [ModEntry; 4] = [
     ModEntry {
         name: "Leonida Map Tracker",
         author: "Dimouch-Mod",
+        tint: Color32::from_rgb(96, 208, 184),
         repo: "dimouch-design/Leonida-Map-Tracker",
         prefix: "Leonida-Map-Tracker-",
         suffix: ".zip",
@@ -205,6 +209,7 @@ const MODS: [ModEntry; 4] = [
     ModEntry {
         name: "Real Car Logos",
         author: "robin00795",
+        tint: Color32::from_rgb(176, 140, 255),
         repo: "robin00795/gta6-real-car-logos",
         prefix: "Vrais-Logos-Voitures-",
         suffix: ".zip",
@@ -217,6 +222,7 @@ const MODS: [ModEntry; 4] = [
     ModEntry {
         name: "Persistent Bodyguard",
         author: "affifuddin-hazam",
+        tint: Color32::from_rgb(226, 176, 74),
         repo: "affifuddin-hazam/persistent-bodyguard",
         prefix: "PersistentBodyguard-v",
         suffix: ".zip",
@@ -236,6 +242,22 @@ enum Phase {
     Working,
     Done,
     Failed,
+}
+
+/// Thumbnail for one mod row: the picture when it could be fetched, otherwise the caller draws the
+/// author's initials on a coloured tile, so a row never looks broken.
+struct ModArt {
+    asked: bool,
+    texture: Option<TextureHandle>,
+}
+
+impl ModArt {
+    fn new() -> Self {
+        Self {
+            asked: false,
+            texture: None,
+        }
+    }
 }
 
 struct ModUi {
@@ -270,6 +292,7 @@ enum Msg {
     UpdateDone(String),
     UpdateFailed(String),
     ModChecked(usize, Result<Release, String>),
+    ModArt(usize, Result<Vec<u8>, String>),
     ModsChecked,
     ModDone(usize, Result<String, String>),
 }
@@ -374,7 +397,9 @@ fn mods_dir(path: &str) -> PathBuf {
 }
 
 fn vicehook_present(path: &str) -> bool {
-    mods_dir(path).join("ViceHook.dll").is_file()
+    let root = launcher_root(path);
+    root.join("mods").join("ViceHook.dll").is_file()
+        || root.join("plugins").join("ViceHook.dll").is_file()
 }
 
 fn data_dir() -> PathBuf {
@@ -386,11 +411,12 @@ fn data_dir() -> PathBuf {
 fn append_log(line: &str) {
     let dir = data_dir();
     let _ = std::fs::create_dir_all(&dir);
-    if let Ok(mut file) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(dir.join("setup.log"))
-    {
+    let path = dir.join("setup.log");
+    if std::fs::metadata(&path).map(|meta| meta.len() > 262_144).unwrap_or(false) {
+        let _ = std::fs::remove_file(&path);
+    }
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(file, "{line}");
     }
 }
@@ -671,7 +697,9 @@ struct App {
     status: String,
     log: Vec<String>,
     mods: Vec<ModUi>,
+    art: Vec<ModArt>,
     mods_checked: bool,
+    release_asked: bool,
     rx: Receiver<Msg>,
     tx: Sender<Msg>,
 }
@@ -687,7 +715,7 @@ impl App {
             .unwrap_or_default();
 
         let mut app = Self {
-            logo: load_png(&cc.egui_ctx, LOGO_BYTES),
+            logo: load_png(&cc.egui_ctx, LOGO_BYTES, "logo"),
             step: Step::Folder,
             show_log: false,
             target: inspect(&path),
@@ -706,7 +734,9 @@ impl App {
             status: "Ready. Point the setup at your Vodka launcher folder.".into(),
             log: Vec::new(),
             mods: MODS.iter().map(|_| ModUi::new()).collect(),
+            art: MODS.iter().map(|_| ModArt::new()).collect(),
             mods_checked: false,
+            release_asked: false,
             rx,
             tx,
         };
@@ -722,6 +752,7 @@ impl App {
         app.check_prereq(&ctx);
         app.check_update(&ctx);
         app.check_mods(&ctx);
+        app.fetch_art(&ctx);
         app
     }
 
@@ -802,6 +833,52 @@ impl App {
     fn retry_mods(&mut self, ctx: &egui::Context) {
         self.mods_checked = false;
         self.check_mods(ctx);
+    }
+
+    /// One thumbnail per mod: the repository card image, else the author's avatar, else nothing and
+    /// the row keeps its initials tile. Only real images are cached, so a bad answer is retried next
+    /// time instead of being remembered.
+    fn fetch_art(&mut self, ctx: &egui::Context) {
+        for (index, entry) in MODS.iter().enumerate() {
+            if self.art[index].asked || self.art[index].texture.is_some() {
+                continue;
+            }
+            self.art[index].asked = true;
+            let tx = self.tx.clone();
+            let ctx = ctx.clone();
+            let repo = entry.repo;
+            std::thread::spawn(move || {
+                let cache = data_dir().join(format!("mod-art-{index}.png"));
+                if let Ok(bytes) = std::fs::read(&cache) {
+                    if looks_like_image(&bytes) {
+                        send(&tx, Msg::ModArt(index, Ok(bytes)));
+                        ctx.request_repaint();
+                        return;
+                    }
+                    let _ = std::fs::remove_file(&cache);
+                }
+
+                let owner = repo.split('/').next().unwrap_or_default().to_string();
+                let mut result = Err("no picture".to_string());
+                for url in [
+                    format!("https://opengraph.githubassets.com/1/{repo}"),
+                    format!("https://github.com/{owner}.png?size=160"),
+                ] {
+                    match http_get_with_timeout(&url, 20) {
+                        Ok(bytes) if looks_like_image(&bytes) => {
+                            let _ = std::fs::create_dir_all(data_dir());
+                            let _ = std::fs::write(&cache, &bytes);
+                            result = Ok(bytes);
+                            break;
+                        }
+                        Ok(_) => continue,
+                        Err(e) => result = Err(e),
+                    }
+                }
+                send(&tx, Msg::ModArt(index, result));
+                ctx.request_repaint();
+            });
+        }
     }
 
     fn check_release(&mut self, ctx: &egui::Context) {
@@ -1137,8 +1214,15 @@ impl App {
                 Msg::UpdateFailed(error) => {
                     self.update_busy = false;
                     self.update_state = error.clone();
+                    self.status = format!("Setup update failed: {error}");
                     self.push_log(format!("setup update failed: {error}"));
                 }
+                Msg::ModArt(index, Ok(bytes)) => {
+                    if let Some(state) = self.art.get_mut(index) {
+                        state.texture = load_tile(ctx, &bytes, &format!("mod-art-{index}"));
+                    }
+                }
+                Msg::ModArt(_index, Err(_)) => {}
                 Msg::ModChecked(index, result) => {
                     if let Some(state) = self.mods.get_mut(index) {
                         match result {
@@ -1164,6 +1248,8 @@ impl App {
                     }
                 }
                 Msg::ModDone(index, result) => {
+                    self.job = None;
+                    self.progress = 0.0;
                     let name = MODS.get(index).map(|entry| entry.name).unwrap_or("mod");
                     match result {
                         Ok(line) => {
@@ -1295,11 +1381,26 @@ fn style(ctx: &egui::Context) {
     ctx.set_style(style);
 }
 
-fn load_png(ctx: &egui::Context, bytes: &[u8]) -> Option<TextureHandle> {
+fn load_png(ctx: &egui::Context, bytes: &[u8], name: &str) -> Option<TextureHandle> {
     let image = image::load_from_memory(bytes).ok()?.to_rgba8();
     let size = [image.width() as usize, image.height() as usize];
     let pixels = egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
-    Some(ctx.load_texture("logo", pixels, TextureOptions::LINEAR))
+    Some(ctx.load_texture(name, pixels, TextureOptions::LINEAR))
+}
+
+/// PNG or JPEG magic bytes: enough to reject an error page before it is cached or decoded.
+fn looks_like_image(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+}
+
+/// Mod thumbnails arrive as wide social cards or square avatars; both are cropped to a 96 px square
+/// and only ever drawn at 48 px, so the texture stays tiny.
+fn load_tile(ctx: &egui::Context, bytes: &[u8], name: &str) -> Option<TextureHandle> {
+    let image = image::load_from_memory(bytes).ok()?;
+    let square = image.resize_to_fill(96, 96, image::imageops::FilterType::Triangle);
+    let rgba = square.to_rgba8();
+    let pixels = egui::ColorImage::from_rgba_unmultiplied([96, 96], rgba.as_raw());
+    Some(ctx.load_texture(name, pixels, TextureOptions::LINEAR))
 }
 
 // ---------------------------------------------------------------- ui helpers
@@ -1718,7 +1819,20 @@ impl App {
     // ------------------------------------------------------------ step 3: mods
 
     fn step_mods(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Community mods").heading());
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Community mods").heading());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .button("Refresh")
+                    .on_hover_text("Ask GitHub again for every mod")
+                    .clicked()
+                {
+                    let ctx = ui.ctx().clone();
+                    self.retry_mods(&ctx);
+                    self.fetch_art(&ctx);
+                }
+            });
+        });
         ui.label(
             RichText::new(
                 "Optional. Each one is downloaded from its author's own GitHub release into the \
@@ -1742,7 +1856,10 @@ impl App {
                 && phase != Phase::Working;
             let (state_text, color) = match phase {
                 Phase::Idle => ("not checked yet".to_string(), Color32::from_rgb(150, 156, 170)),
-                Phase::Checking => ("checking GitHub…".to_string(), Color32::from_rgb(150, 156, 170)),
+                Phase::Checking => (
+                    "checking GitHub…".to_string(),
+                    Color32::from_rgb(150, 156, 170),
+                ),
                 Phase::Ready => (
                     format!(
                         "{}{}",
@@ -1765,18 +1882,41 @@ impl App {
                 Phase::Working => "Working…",
                 _ => "Install",
             };
+            let version = if state.version.is_empty() {
+                String::new()
+            } else {
+                format!("{} · {}", state.version, mb(state.size))
+            };
+            let texture = self.art[index].texture.clone();
 
-            glass_frame(None, 12, 14.0).show(ui, |ui| {
+            glass_frame(None, 12, 12.0).show(ui, |ui| {
                 ui.horizontal(|ui| {
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::vec2(52.0, 52.0), egui::Sense::hover());
+                    paint_tile(ui.painter(), rect, entry.name, entry.tint, texture.as_ref());
+                    ui.add_space(2.0);
+
                     ui.vertical(|ui| {
-                        ui.label(RichText::new(entry.name).strong().size(15.0))
-                            .on_hover_text(entry.blurb);
-                        ui.label(
-                            RichText::new(format!("by {}", entry.author))
-                                .small()
-                                .color(Color32::from_rgb(150, 156, 170)),
-                        );
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(entry.name).strong().size(15.0))
+                                .on_hover_text(entry.blurb);
+                            ui.label(
+                                RichText::new(format!("by {}", entry.author))
+                                    .small()
+                                    .color(Color32::from_rgb(150, 156, 170)),
+                            );
+                            if !version.is_empty() {
+                                ui.label(
+                                    RichText::new(version.clone())
+                                        .small()
+                                        .color(Color32::from_rgb(163, 170, 186)),
+                                );
+                            }
+                        });
+                        ui.label(RichText::new(state_text).small().color(color))
+                            .on_hover_text(entry.note);
                     });
+
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add_enabled(ready, egui::Button::new(label))
@@ -1785,18 +1925,8 @@ impl App {
                         {
                             request = Some(index);
                         }
-                        ui.label(
-                            RichText::new(if state.version.is_empty() {
-                                "—".to_string()
-                            } else {
-                                format!("{} · {}", state.version, mb(state.size))
-                            })
-                            .small()
-                            .color(Color32::from_rgb(163, 170, 186)),
-                        );
                     });
                 });
-                ui.label(RichText::new(state_text).small().color(color));
             });
             ui.add_space(6.0);
         }
@@ -1813,13 +1943,14 @@ impl App {
                     get_hook = true;
                 }
             });
-        }
-        if self.mods.iter().all(|state| state.phase == Phase::Failed) {
+        } else if self.target.exists {
+            let mods = mods_dir(&self.path);
             ui.add_space(2.0);
-            if glass_button(ui, "Try the mod checks again", None, true) {
-                let ctx = ui.ctx().clone();
-                self.retry_mods(&ctx);
-            }
+            ui.label(
+                RichText::new(format!("Installs into {}", mods.display()))
+                    .small()
+                    .color(Color32::from_rgb(140, 147, 160)),
+            );
         }
 
         if let Some(index) = request {
@@ -1918,9 +2049,19 @@ impl App {
                     _ => true,
                 };
                 if glass_button(ui, next_label, Some(ACCENT), can_next) {
+                    if self.step == Step::Folder {
+                        remember_folder(&self.path);
+                    }
                     match self.step {
                         Step::Done => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
-                        step => self.step = Step::from_index(step.index() + 1),
+                        step => {
+                            self.step = Step::from_index(step.index() + 1);
+                            if self.step == Step::Trainer && !self.release_asked {
+                                self.release_asked = true;
+                                let ctx = ui.ctx().clone();
+                                self.check_release(&ctx);
+                            }
+                        }
                     }
                 }
                 if self.step != Step::Folder && glass_button(ui, "←  Back", None, true) {
@@ -1959,6 +2100,55 @@ impl App {
 /// Thin glass strip, used for the step bar and other full-width rows.
 fn glass_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     glass_frame(None, 10, 8.0).show(ui, add);
+}
+
+/// Two letters that stand in for a mod while its picture is missing.
+fn initials(name: &str) -> String {
+    let mut out = String::new();
+    for word in name.split_whitespace() {
+        if let Some(first) = word.chars().next() {
+            out.extend(first.to_uppercase());
+        }
+        if out.chars().count() == 2 {
+            break;
+        }
+    }
+    if out.is_empty() {
+        "?".to_string()
+    } else {
+        out
+    }
+}
+
+/// The thumbnail of a mod row: the picture when it arrived, otherwise initials on an accent tile.
+fn paint_tile(
+    painter: &egui::Painter,
+    rect: Rect,
+    name: &str,
+    accent: Color32,
+    texture: Option<&TextureHandle>,
+) {
+    painter.rect_filled(rect, 10.0, accent.gamma_multiply(0.32));
+    match texture {
+        Some(texture) => {
+            painter.image(
+                texture.id(),
+                rect,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        }
+        None => {
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                initials(name),
+                FontId::proportional(17.0),
+                Color32::from_rgb(238, 242, 250),
+            );
+        }
+    }
+    painter.rect_stroke(rect, 10.0, egui::Stroke::new(1.0_f32, glass(70)));
 }
 
 /// Reads the version the setup wrote next to the trainer.
