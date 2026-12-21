@@ -127,6 +127,17 @@ fn asset_version(asset: &str, prefix: &str, suffix: &str) -> String {
         .to_string()
 }
 
+/// Keeps a long error message to one short line for the mods table.
+fn short(text: &str) -> String {
+    let flat = text.replace('\n', " ").replace('\r', " ");
+    if flat.chars().count() <= 52 {
+        return flat;
+    }
+    let mut cut: String = flat.chars().take(50).collect();
+    cut.push('…');
+    cut
+}
+
 fn mb(bytes: u64) -> String {
     if bytes >= 1_048_576 {
         format!("{:.0} MB", bytes as f64 / 1_048_576.0)
@@ -200,7 +211,7 @@ const MODS: [ModEntry; 4] = [
         mode: ModMode::OwnInstaller,
         vicehook: false,
         blurb: "Real badges on cars and steering wheels, plus real vehicle names in 13 languages.",
-        note: "245 MB · needs ~3 GB free · run its Installer.bat afterwards",
+        note: "~300 MB · needs ~3 GB free · run its own Installer.bat afterwards",
         key: "-",
     },
     ModEntry {
@@ -458,9 +469,19 @@ fn segment_position(path: &str, needle: &str) -> Option<(usize, usize)> {
     None
 }
 
-/// Unpacks everything below `folder` (any depth) into `dest`, keeping the rest of the path.
-/// `folder = ""` unpacks the whole archive. Returns how many files were written.
-fn unzip_into(bytes: &[u8], folder: &str, dest: &Path) -> Result<usize, String> {
+/// Which part of an archive to unpack.
+#[derive(Clone, Copy)]
+enum Take {
+    /// Every file, keeping the folder structure.
+    Everything,
+    /// Everything inside a folder called `name`, at any depth (a mod's `mods/` or `payload/`).
+    Folder(&'static str),
+    /// Only files that sit directly in the archive root.
+    RootFiles,
+}
+
+/// Writes the part of `bytes` selected by `take` into `dest`. Returns how many files were written.
+fn unzip_into(bytes: &[u8], take: Take, dest: &Path) -> Result<usize, String> {
     let mut archive = open_zip(bytes)?;
     std::fs::create_dir_all(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
     let mut written = 0usize;
@@ -475,13 +496,16 @@ fn unzip_into(bytes: &[u8], folder: &str, dest: &Path) -> Result<usize, String> 
         let Some(relative) = safe_relative(file.name()) else {
             continue;
         };
-        let rest = if folder.is_empty() {
-            relative.clone()
-        } else {
-            match segment_position(&relative, folder) {
+        let rest = match take {
+            Take::Everything => relative.clone(),
+            Take::Folder(name) => match segment_position(&relative, name) {
                 Some((_, end)) => relative.get(end..).unwrap_or_default().to_string(),
                 None => continue,
-            }
+            },
+            Take::RootFiles => match relative.contains('/') {
+                false => relative.clone(),
+                true => continue,
+            },
         };
         if rest.is_empty() {
             continue;
@@ -499,25 +523,26 @@ fn unzip_into(bytes: &[u8], folder: &str, dest: &Path) -> Result<usize, String> 
     Ok(written)
 }
 
-/// Tries the documented layout first, then falls back to the whole archive.
+/// Tries the documented layout first (`mods/`, then `payload/`), then the files sitting in the
+/// archive root. Never unpacks unrelated folders into somebody's game.
 fn unzip_for_mod(bytes: &[u8], dest: &Path) -> Result<(usize, &'static str), String> {
     let mut last_error = String::new();
-    for folder in ["mods", "payload"] {
-        match unzip_into(bytes, folder, dest) {
+    for (take, label) in [
+        (Take::Folder("mods"), "mods/"),
+        (Take::Folder("payload"), "payload/"),
+        (Take::RootFiles, "the archive root"),
+    ] {
+        match unzip_into(bytes, take, dest) {
             Ok(0) => {}
-            Ok(count) => return Ok((count, folder)),
+            Ok(count) => return Ok((count, label)),
             Err(e) => last_error = e,
         }
     }
-    match unzip_into(bytes, "", dest) {
-        Ok(0) => Err(if last_error.is_empty() {
-            "the archive is empty".to_string()
-        } else {
-            last_error
-        }),
-        Ok(count) => Ok((count, "archive root")),
-        Err(e) => Err(e),
-    }
+    Err(if last_error.is_empty() {
+        "nothing installable inside that archive".to_string()
+    } else {
+        last_error
+    })
 }
 
 fn write_asi(dir: &Path, bytes: &[u8], version: &str) -> Result<PathBuf, String> {
@@ -924,7 +949,7 @@ impl App {
                     }
                     ModMode::OwnInstaller => {
                         let dest = folder.join("LeonidaTrainer-mods").join(entry.name);
-                        let count = unzip_into(&bytes, "", &dest)?;
+                        let count = unzip_into(&bytes, Take::Everything, &dest)?;
                         if count == 0 {
                             return Err("the archive is empty".to_string());
                         }
@@ -1222,8 +1247,7 @@ impl App {
         ui.label(RichText::new("1 · Game folder").heading());
         ui.label(
             RichText::new(
-                "Pick the folder that holds the game and its .asi loader (dinput8.dll, winmm.dll or \
-                 version.dll). Everything is installed there and nothing else is touched.",
+                "The Vodka launcher folder: the one with the game exe and its .asi loader.",
             )
             .color(DIM),
         );
@@ -1404,25 +1428,21 @@ impl App {
         ui.add_space(6.0);
         ui.label(RichText::new("3 · Community mods").heading());
         ui.label(
-            RichText::new(
-                "Installed from each author's own GitHub release into the launcher's mods folder. \
-                 Nothing here is bundled with the trainer.",
-            )
-            .color(DIM),
+            RichText::new("Downloaded from each author's own GitHub release into mods\\.")
+                .color(DIM),
         );
-        ui.add_space(2.0);
 
         let hook = vicehook_present(&self.path);
         if !hook {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    RichText::new("Two of these mods need ViceHook 0.10+ in the mods folder.")
+                    RichText::new("Two of these need ViceHook 0.10+ in the mods folder.")
                         .small()
                         .color(WARN),
                 );
                 if ui
                     .add_enabled(self.target.exists, egui::Button::new("Install ViceHook"))
-                    .on_hover_text("Downloads 0x000NULL/vicehook and writes mods\\ViceHook.dll + ViceMenu.asi")
+                    .on_hover_text("0x000NULL/vicehook → mods\\ViceHook.dll + mods\\ViceMenu.asi")
                     .clicked()
                 {
                     let ctx = ui.ctx().clone();
@@ -1430,96 +1450,81 @@ impl App {
                 }
             });
         }
-        for (index, entry) in MODS.iter().enumerate() {
-            let state = &self.mods[index];
-            let phase = state.phase;
-            let version = state.version.clone();
-            let size = state.size;
-            let message = state.message.clone();
-            let blocked = entry.vicehook && !hook;
-            let can_install = self.target.exists
-                && matches!(phase, Phase::Ready | Phase::Done | Phase::Failed)
-                && !blocked;
 
-            let mut clicked = false;
-            ui.group(|ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(entry.name).strong());
-                    ui.label(RichText::new(format!("by {}", entry.author)).small().color(DIM));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let label = match phase {
-                            Phase::Done => "Reinstall",
-                            Phase::Failed => "Retry",
-                            Phase::Working => "Installing…",
-                            _ => "Install",
-                        };
-                        let button = egui::Button::new(label);
-                        let enabled = can_install && phase != Phase::Working;
-                        if ui
-                            .add_enabled(enabled, button)
-                            .on_hover_text(if blocked {
-                                "Needs ViceHook 0.10+ in mods\\ViceHook.dll"
-                            } else {
-                                entry.note
-                            })
-                            .clicked()
-                        {
-                            clicked = true;
-                        }
-                        if size > 0 {
-                            ui.label(RichText::new(mb(size)).small().color(DIM));
-                        }
-                        if !version.is_empty() {
-                            ui.label(RichText::new(version.clone()).small().color(DIM));
-                        }
-                    });
-                });
-                ui.label(RichText::new(entry.blurb).color(DIM));
-                let (state_text, color) = match phase {
-                    Phase::Idle => ("not checked yet".to_string(), DIM),
-                    Phase::Checking => ("checking GitHub…".to_string(), DIM),
-                    Phase::Ready => (
-                        format!(
-                            "ready · {} opens it{}",
-                            entry.key,
-                            if entry.vicehook {
-                                " · needs ViceHook"
-                            } else {
-                                ""
-                            }
+        let mut request: Option<usize> = None;
+        egui::Grid::new("mods")
+            .num_columns(4)
+            .spacing([12.0, 6.0])
+            .striped(true)
+            .show(ui, |ui| {
+                for (index, entry) in MODS.iter().enumerate() {
+                    let state = &self.mods[index];
+                    let phase = state.phase;
+                    let version = if state.version.is_empty() {
+                        "—".to_string()
+                    } else {
+                        format!("{} · {}", state.version, mb(state.size))
+                    };
+                    let blocked = entry.vicehook && !hook;
+                    let ready = self.target.exists
+                        && matches!(phase, Phase::Ready | Phase::Done | Phase::Failed)
+                        && !blocked
+                        && phase != Phase::Working;
+
+                    ui.label(RichText::new(entry.name).strong())
+                        .on_hover_text(entry.blurb);
+                    ui.label(RichText::new(version).small().color(DIM));
+                    let (state_text, color) = match phase {
+                        Phase::Idle => ("not checked yet".to_string(), DIM),
+                        Phase::Checking => ("checking GitHub…".to_string(), DIM),
+                        Phase::Ready => (
+                            format!(
+                                "ready · {}{}",
+                                if entry.key == "-" {
+                                    "own installer".to_string()
+                                } else {
+                                    format!("{} opens it", entry.key)
+                                },
+                                if blocked { " · needs ViceHook" } else { "" }
+                            ),
+                            if blocked { WARN } else { OK },
                         ),
-                        if blocked { WARN } else { OK },
-                    ),
-                    Phase::Working => ("downloading…".to_string(), WARN),
-                    Phase::Done => (format!("installed · {}", message), OK),
-                    Phase::Failed => (format!("failed · {}", message), ERR),
-                };
-                ui.label(RichText::new(state_text).small().color(color));
+                        Phase::Working => ("downloading…".to_string(), WARN),
+                        Phase::Done => ("installed".to_string(), OK),
+                        Phase::Failed => (short(&state.message), ERR),
+                    };
+                    ui.label(RichText::new(state_text).small().color(color))
+                        .on_hover_text(entry.note);
+                    let label = match phase {
+                        Phase::Done => "Reinstall",
+                        Phase::Failed => "Retry",
+                        Phase::Working => "Working…",
+                        _ => "Install",
+                    };
+                    if ui.add_enabled(ready, egui::Button::new(label)).clicked() {
+                        request = Some(index);
+                    }
+                    ui.end_row();
+                }
             });
-            if clicked {
-                let ctx = ui.ctx().clone();
-                self.install_mod(index, &ctx);
-            }
-            ui.add_space(4.0);
-        }
 
+        if let Some(index) = request {
+            let ctx = ui.ctx().clone();
+            self.install_mod(index, &ctx);
+        }
         if self.mods.iter().all(|state| state.phase == Phase::Failed) {
             if ui.button("Try the mod checks again").clicked() {
                 let ctx = ui.ctx().clone();
                 self.retry_mods(&ctx);
             }
         }
+        ui.add_space(2.0);
     }
 
     fn after_section(&mut self, ui: &mut egui::Ui) {
         ui.add_space(6.0);
         ui.label(RichText::new("4 · After installing").heading());
         ui.label("Start the game through Vodka and press F7 to open the trainer.");
-        ui.label(
-            RichText::new("Settings live in %LOCALAPPDATA%\\Leonida Trainer\\LeonidaTrainer.ini")
-                .small()
-                .color(DIM),
-        );
         ui.horizontal_wrapped(|ui| {
             let has_folder = self.target.exists;
             if ui
@@ -1530,7 +1535,11 @@ impl App {
                     reveal(&folder);
                 }
             }
-            if ui.button("Open settings folder").clicked() {
+            if ui
+                .button("Open settings folder")
+                .on_hover_text("%LOCALAPPDATA%\\Leonida Trainer\\LeonidaTrainer.ini")
+                .clicked()
+            {
                 let dir = data_dir();
                 let _ = std::fs::create_dir_all(&dir);
                 reveal(&dir);
@@ -1625,8 +1634,8 @@ fn main() -> eframe::Result {
         }
     });
     let mut viewport = egui::ViewportBuilder::default()
-        .with_inner_size([820.0, 720.0])
-        .with_min_inner_size([560.0, 460.0])
+        .with_inner_size([840.0, 640.0])
+        .with_min_inner_size([520.0, 420.0])
         .with_title("Leonida Trainer setup")
         .with_resizable(true);
     if let Some(icon) = icon {

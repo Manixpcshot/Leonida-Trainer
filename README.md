@@ -55,30 +55,29 @@ Two ways in, both from [Releases](https://github.com/Manixpcshot/Leonida-Trainer
 ### Setup app (recommended)
 
 1. Run `LeonidaTrainer-Setup-v<version>.exe`.
-2. Point it at your **Vodka launcher folder** (the one holding the game and its `.asi` loader).
-3. Pick **Offline install** (the build baked into the exe, works with no internet and with any
-   launcher version) or **Online install** (it fetches the newest release zip from GitHub).
-4. Start the game and press `F7`.
+2. **1 · Game folder** — point it at your **Vodka launcher folder** (the one with the game exe and
+   its `.asi` loader). The setup shows what it found: ASI loader, Visual C++ runtime, ViceHook.
+3. **2 · Trainer** — *Install bundled build* writes the trainer baked into the exe (no internet,
+   any launcher version), *Download vX.Y.Z* fetches the newest release zip from GitHub.
+4. **3 · Community mods** — install any of the mods below with one click.
+5. Start the game through Vodka and press `F7`.
 
 The setup checks the Visual C++ runtime first and installs it from Microsoft when it is missing;
-when it is already there nothing happens. If the folder has no ASI loader yet, the setup can fetch
-Ultimate ASI Loader and drop `dinput8.dll` in for you.
+when it is already there nothing happens. If the folder has no ASI loader yet, one button fetches
+Ultimate ASI Loader and drops `dinput8.dll` in for you, and another installs ViceHook for the mods
+that need it.
 
 <p align="center">
-  <img src="docs/images/setup-pick.png" alt="Setup: choosing the Vodka launcher folder" width="49%">
-  <img src="docs/images/setup-main.png" alt="Setup: offline and online install" width="49%">
-</p>
-<p align="center">
-  <img src="docs/images/setup-mods.png" alt="Setup: community mods tab" width="70%">
+  <img src="docs/images/setup.png" alt="Leonida Trainer setup: one page with folder, trainer and mods" width="100%">
 </p>
 
-*Setup screens (layout preview).*
+*The setup window (layout preview, rendered by `tools/preview_setup.py`).*
 
-**Self-update:** the setup checks this repository's releases when it opens and shows an **UPDATE**
-button in the tab bar when a newer build exists — it downloads it, swaps the exe after closing and
-restarts itself.
+**Self-update:** the setup checks this repository's releases when it opens and shows an **Update
+setup to vX.Y.Z** button when a newer build exists — it downloads it, swaps the exe after closing
+and restarts itself.
 
-### Community mods (Mods tab)
+### Community mods
 
 Third-party mods are downloaded from their own GitHub releases and installed into your launcher
 folder; nothing is bundled and each mod stays under its author's license:
@@ -90,7 +89,11 @@ folder; nothing is bundled and each mod stays under its author's license:
 | [Real Car Logos](https://github.com/robin00795/gta6-real-car-logos) | robin00795 | Unpacks to `LeonidaTrainer-mods\RealCarLogos` and opens it: run its `Installer.bat` there (it rebuilds patches from your game, ~3 GB free). |
 | [Persistent Bodyguard](https://github.com/affifuddin-hazam/persistent-bodyguard) | affifuddin-hazam | Copies the zip's `mods/` into `mods/`. Needs ViceHook 0.10+. Menu on `F3`. |
 
-The mods tab greys out the two ViceHook mods until `mods\ViceHook.dll` exists.
+Two of them need [ViceHook](https://github.com/0x000NULL/vicehook); the setup offers an **Install
+ViceHook** button that writes `mods\ViceHook.dll` and `mods\ViceMenu.asi` for you.
+
+Adding a mod is one entry in the `MODS` table in `installer/src/main.rs` (name, author, repo, the
+asset name pattern, how to unpack it).
 
 ### Zip + manual setup
 
