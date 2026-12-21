@@ -44,7 +44,22 @@ jobs:
           exit 1
 
       - name: Self-tests
-        run: ctest --test-dir build -C Release --output-on-failure
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Same channel as the compile step: a failing test posts its output as a commit comment, so
+        # the failure can be read without the job log.
+        run: |
+          ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath tests.log
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          $log = Get-Content tests.log -Raw
+          if ($log.Length -gt 12000) { $log = $log.Substring($log.Length - 12000) }
+          try {
+            $log | gh api -X POST "/repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_SHA/comments" -F body=@- 2>$null | Out-Null
+          } catch { Write-Host "could not post the test log: $_" }
+          Get-Content tests.log | Where-Object { $_ -match 'FAILED|error|failing' } | Select-Object -First 10 |
+            ForEach-Object { Write-Host "::error::$_" }
+          exit 1
 
       - name: Package the plugin
         shell: pwsh
