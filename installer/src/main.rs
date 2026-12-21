@@ -49,8 +49,11 @@ const VC_REDIST_URL: &str = "https://aka.ms/vs/17/release/vc_redist.x64.exe";
 const VC_REDIST_PAGE: &str = "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist";
 const USER_AGENT: &str = "LeonidaTrainer-Setup";
 
-/// Brand display font for headings, the same one the banner uses.
-const DISPLAY_FONT: &[u8] = include_bytes!("../../tools/fonts/Audiowide.ttf");
+/// The UI typeface: Inter, subset to Latin + the symbols the setup prints. Three static faces, so
+/// headings and buttons can be a real weight instead of the same thin default everywhere.
+const FONT_REGULAR: &[u8] = include_bytes!("../../tools/fonts/Inter-Regular.ttf");
+const FONT_MEDIUM: &[u8] = include_bytes!("../../tools/fonts/Inter-Medium.ttf");
+const FONT_SEMIBOLD: &[u8] = include_bytes!("../../tools/fonts/Inter-SemiBold.ttf");
 
 /// One square picture per mod, in `MODS` order: dark navy tiles with the mod's own subject, so the
 /// mods step looks right with no internet at all.
@@ -1461,17 +1464,41 @@ fn glass_frame(accent: Option<Color32>, alpha: u8, margin: f32) -> egui::Frame {
 /// font that stays readable at 15 px.
 fn fonts(ctx: &egui::Context) {
     let mut defs = egui::FontDefinitions::default();
-    defs.font_data
-        .insert("display".to_owned(), egui::FontData::from_static(DISPLAY_FONT));
-    defs.families
-        .entry(FontFamily::Name("display".into()))
-        .or_default()
-        .push("display".to_owned());
+    for (name, bytes) in [
+        ("inter", FONT_REGULAR),
+        ("inter-medium", FONT_MEDIUM),
+        ("inter-semibold", FONT_SEMIBOLD),
+    ] {
+        defs.font_data
+            .insert(name.to_owned(), egui::FontData::from_static(bytes));
+    }
+    // Inter first, the built-in fonts after it: any glyph Inter does not carry (emoji, symbols from
+    // a mod name) still renders instead of showing a box.
+    let proportional = defs
+        .families
+        .entry(FontFamily::Proportional)
+        .or_default();
+    proportional.insert(0, "inter".to_owned());
+    for (family, face) in [
+        ("medium", "inter-medium"),
+        ("semibold", "inter-semibold"),
+    ] {
+        defs.families
+            .entry(FontFamily::Name(family.into()))
+            .or_default()
+            .push(face.to_owned());
+    }
     ctx.set_fonts(defs);
 }
 
-fn display(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name("display".into()))
+/// Semibold text (headings, card titles, mod names) at `size`.
+fn strong(text: impl Into<String>, size: f32) -> RichText {
+    RichText::new(text.into()).font(FontId::new(size, FontFamily::Name("semibold".into())))
+}
+
+/// Medium text (buttons, labels next to a value) at `size`.
+fn medium(text: impl Into<String>, size: f32) -> RichText {
+    RichText::new(text.into()).font(FontId::new(size, FontFamily::Name("medium".into())))
 }
 
 fn style(ctx: &egui::Context) {
@@ -1508,9 +1535,9 @@ fn style(ctx: &egui::Context) {
     style.spacing.button_padding = egui::vec2(15.0, 8.0);
     style.spacing.interact_size.y = 32.0;
     style.text_styles = [
-        (TextStyle::Heading, display(20.0)),
+        (TextStyle::Heading, FontId::new(21.0, FontFamily::Name("semibold".into()))),
         (TextStyle::Body, FontId::new(15.0, FontFamily::Proportional)),
-        (TextStyle::Button, FontId::new(14.5, FontFamily::Proportional)),
+        (TextStyle::Button, FontId::new(14.5, FontFamily::Name("medium".into()))),
         (TextStyle::Small, FontId::new(12.5, FontFamily::Proportional)),
         (TextStyle::Monospace, FontId::new(13.0, FontFamily::Monospace)),
     ]
@@ -1605,7 +1632,7 @@ fn glass_button(ui: &mut egui::Ui, label: &str, accent: Option<Color32>, enabled
         clicked = ui
             .add_enabled(
                 enabled,
-                egui::Button::new(RichText::new(label).size(14.5).color(text))
+                egui::Button::new(medium(label, 14.5).color(text))
                     .min_size(egui::vec2(0.0, 38.0))
                     .rounding(12.0),
             )
@@ -1921,7 +1948,7 @@ impl App {
                 glass_frame(Some(ACCENT), 14, 16.0).show(ui, |ui| {
                     ui.set_width(card_w - 32.0);
                     ui.set_min_height(150.0);
-                    ui.label(RichText::new("Offline").strong().size(16.0));
+                    ui.label(strong("Offline", 16.0));
                     ui.label(
                         RichText::new(format!("trainer v{} inside this setup", PAYLOAD_VERSION.trim()))
                             .small()
@@ -1949,7 +1976,7 @@ impl App {
                 glass_frame(Some(Color32::from_rgb(120, 220, 200)), 14, 16.0).show(ui, |ui| {
                     ui.set_width(card_w - 32.0);
                     ui.set_min_height(150.0);
-                    ui.label(RichText::new("Online").strong().size(16.0));
+                    ui.label(strong("Online", 16.0));
                     let latest = self.release.as_ref().map(|release| {
                         format!("{} · {}", release.tag, mb(release.size))
                     });
@@ -2107,7 +2134,7 @@ impl App {
 
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(entry.name).strong().size(15.0))
+                            ui.label(strong(entry.name, 15.0))
                                 .on_hover_text(entry.blurb);
                             ui.label(
                                 RichText::new(format!("by {}", entry.author))
@@ -2202,7 +2229,7 @@ impl App {
 
         ui.add_space(8.0);
         glass_frame(Some(OK), 12, 16.0).show(ui, |ui| {
-            ui.label(RichText::new("In game").strong());
+            ui.label(strong("In game", 15.0));
             ui.label("Start the game through Vodka, then press F7 to open the trainer.");
             ui.label(
                 RichText::new("Settings: %LOCALAPPDATA%\\Leonida Trainer\\LeonidaTrainer.ini")

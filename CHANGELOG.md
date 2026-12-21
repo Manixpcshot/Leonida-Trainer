@@ -3,6 +3,19 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.2.5] - 2026-12-20
+
+Typography: the setup now uses Inter for every word it prints.
+
+### Changed
+- **Inter instead of the thin default face.** Body text is Inter Regular (15 px), buttons and value
+  labels Inter Medium, headings and card titles Inter SemiBold (21 px) — three real weights, so the
+  hierarchy is visible instead of everything looking the same weight.
+- Small print is 12.5 px instead of 12, monospace 13 px.
+- The brand face stays where it belongs: in the banner and logo images, not in the UI text.
+- Inter is embedded subset to Latin + the symbols the setup prints (`● — · … ← →`), so nothing falls
+  back to a different-looking font mid-sentence.
+
 ## [1.2.4] - 2026-12-20
 
 Readability, own pictures for the mods, and prerequisite installs that work on the first click.

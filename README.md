@@ -77,7 +77,8 @@ then reports what it did. Each of the three is also available on its own, and th
   <img src="docs/images/setup-4-done.png" alt="Step 4: what to do in game" width="49%">
 </p>
 
-*The four steps (layout previews rendered by `tools/preview_setup.py`).*
+*The four steps (layout previews rendered by `tools/preview_setup.py`). The setup draws all of its
+text in [Inter](tools/fonts/OFL-inter.txt) — regular, medium and semibold, embedded subset.*
 
 **Self-update:** the setup checks this repository's releases when it opens and shows an **Update
 setup to vX.Y.Z** button when a newer build exists — it downloads it, swaps the exe after closing

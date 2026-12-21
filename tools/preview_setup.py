@@ -22,10 +22,11 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "images"
 
-REGULAR = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+# The same faces `installer/src/main.rs` embeds: Inter regular / medium / semibold.
+REGULAR = str(ROOT / "tools" / "fonts" / "Inter-Regular.ttf")
+MEDIUM = str(ROOT / "tools" / "fonts" / "Inter-Medium.ttf")
+SEMIBOLD = str(ROOT / "tools" / "fonts" / "Inter-SemiBold.ttf")
 MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
-DISPLAY = str(ROOT / "tools" / "fonts" / "Audiowide.ttf")   # the brand font main.rs uses for headings
 
 SS = 2  # render at 2x, shrink at the end
 
@@ -47,12 +48,12 @@ PAGE = (20.0, 134.0, 920.0, 566.0)   # central panel inner rect
 STEP_BAR = (20.0, 82.0, 920.0, 126.0)
 
 SIZES = {
-    "heading": (20.0, True),
+    "heading": (21.0, True),
     "strong": (15.5, True),
-    "body": (14.5, False),
-    "button": (14.0, False),
-    "small": (12.0, False),
-    "mono": (12.5, False),
+    "body": (15.0, False),
+    "button": (14.5, False),
+    "small": (12.5, False),
+    "mono": (13.0, False),
 }
 LINE = 1.35
 SPACING = 8.0
@@ -62,11 +63,12 @@ _fonts: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
 
 def font(kind: str, size: float | None = None) -> ImageFont.FreeTypeFont:
     size = size if size is not None else SIZES[kind][0]
-    bold = SIZES[kind][1]
-    if kind == "heading":
-        path = DISPLAY
-    else:
-        path = BOLD if bold else (MONO if kind == "mono" else REGULAR)
+    path = {
+        "heading": SEMIBOLD,
+        "strong": SEMIBOLD,
+        "button": MEDIUM,
+        "mono": MONO,
+    }.get(kind, REGULAR)
     key = (path, max(1, int(round(size * SS))))
     if key not in _fonts:
         _fonts[key] = ImageFont.truetype(path, key[1])
@@ -246,9 +248,9 @@ def glass_button(sheet: Sheet, x: float, y: float, label: str, accent=None, heig
 def top_bar(sheet: Sheet, step: int) -> None:
     sheet.logo((20, 14, 54, 48))
     sheet.text("Leonida Trainer", 62, 12, "heading", TEXT, name="title")
-    sheet.text("setup v1.2.4", 62, 41, "small", MUTED, name="setup version")
+    sheet.text("setup v1.2.5", 62, 41, "small", MUTED, name="setup version")
     x = 920.0
-    for label, accent in (("Update setup to v1.2.2", WARN), ("GitHub", None), ("Log", None)):
+    for label, accent in (("Update setup to v1.2.5", WARN), ("GitHub", None), ("Log", None)):
         width = text_w(label, "button") + 28
         x -= width
         glass_button(sheet, x, 18, label, accent)
