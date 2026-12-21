@@ -16,6 +16,9 @@
 | `menu_bridge.cpp` | Mailbox between the render thread and the script thread; saved locations |
 | `sandbox.cpp` | All game-side logic, run on the script thread through VISE natives |
 | `rage/rage_runtime.cpp`, `rage/inline_hook.cpp` | Chain-safe `scrThread_interp` hook and native invoker |
+| `rage/build_profile.cpp` | Build profiles: parse, match, round-trip (`profiles\*.profile`) |
+| `launcher.cpp` | Launcher family from loaded modules and folder entries |
+| `probe.cpp` | The `probe.txt` report |
 | `rage/game_memory.cpp` | Engine routines with no native: vehicle create, weapon acquire, wallet cash, paint catalog |
 | `config.cpp`, `waypoints.cpp` | `LeonidaTrainer.ini` and `LeonidaTrainerWaypoints.ini` |
 
@@ -26,7 +29,11 @@
 On the first frame `DetectRuntime` picks the backend:
 
 - **VISE:** `vise_plugin_init` registered a tick with a host that has `invoke_native`. The sandbox runs on VISE's ticks and calls through VISE's host table. Leonida Trainer installs no script hook. The image base for `game_memory.cpp`, which VISE does not expose, comes from the standalone locator.
-- **Standalone ASI:** `rage_runtime` finds the supported image by PE fingerprint, scans its natives and installs the script-thread hook.
+- **Standalone ASI:** `rage_runtime` finds the image whose PE size + COFF timestamp matches a
+  **build profile** (the built-in one is the validated build; `profiles\*.profile` adds more), scans
+  its natives and installs the script-thread hook at that profile's `script_tick_rva`, verifying its
+  `prologue` first. A profile with `engine_routines = 1` is the only kind allowed to call the
+  hard-coded engine offsets in `game_memory.cpp`.
 
 ## 3. Hooks
 
@@ -89,6 +96,10 @@ On the first frame `DetectRuntime` picks the backend:
 
 ## 8. Known limits
 
-- The engine offsets in `game_memory.cpp` are valid for one game build; other builds fail softly.
+- The engine offsets in `game_memory.cpp` are valid for one game build. A profile can enable them
+  only after they were verified (`engine_routines = 1`); otherwise the spawner, weapons, cash and
+  paint stay off while natives still work.
+- A build without a profile reports `probe.txt` (runtime, launcher, images, profile problems, a
+  template) and installs no script hook, so the overlay opens and says why.
 - Input coming through DirectInput, Windows.Gaming.Input, GameInput or Steam Input is not blocked.
 - Single-player only: the input hooks and the engine calls would trip anti-cheat systems.

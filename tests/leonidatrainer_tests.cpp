@@ -5,6 +5,8 @@
 #include "backend.h"
 #include "config.h"
 #include "input.h"
+#include "launcher.h"
+#include "rage/build_profile.h"
 #include "rage/fault_guard.h"
 #include "rage/game_memory.h"
 #include "rage/inline_hook.h"
@@ -2901,8 +2903,97 @@ void TestSaveSafe() {
     }
 }
 
+// Build profiles: the file format round-trips, bad files are refused with a reason, and matching is
+// by the two PE numbers the trainer actually sees.
+void TestBuildProfiles() {
+    const vc::rage::BuildProfile builtin = vc::rage::Builtin();
+    CHECK(builtin.imageSize == vc::rage::kExpectedImageSize);
+    CHECK(builtin.coffTimestamp == vc::rage::kExpectedCoffTimestamp);
+    CHECK(builtin.scriptTickRva == vc::rage::kScriptTickRva);
+    CHECK(builtin.engineRoutines);
+
+    vc::rage::BuildProfile parsed;
+    std::string error;
+    CHECK(vc::rage::ParseProfile(vc::rage::ProfileText(builtin), "mem", "builtin", parsed, error));
+    CHECK(error.empty());
+    CHECK(parsed.imageSize == builtin.imageSize);
+    CHECK(parsed.coffTimestamp == builtin.coffTimestamp);
+    CHECK(parsed.scriptTickRva == builtin.scriptTickRva);
+    CHECK(parsed.prologue == builtin.prologue);
+    CHECK(parsed.engineRoutines);
+    CHECK(parsed.name == builtin.name);
+
+    // Comments, hex values and a profile without a prologue are accepted; nothing is assumed on.
+    CHECK(vc::rage::ParseProfile("# a comment\n; another\nname = Test build\nimage_size = 0x1000\n"
+                                 "coff_timestamp = 1234\nscript_tick_rva = 0x10\n",
+                                 "mem", "min", parsed, error));
+    CHECK(parsed.imageSize == 4096u);
+    CHECK(parsed.coffTimestamp == 1234u);
+    CHECK(parsed.scriptTickRva == 16u);
+    CHECK(parsed.prologue.empty());
+    CHECK(!parsed.engineRoutines);
+    CHECK(parsed.name == "Test build");
+
+    // Key names are case-insensitive and a trailing comment is ignored.
+    CHECK(vc::rage::ParseProfile("NAME = lower\nImage_Size = 4096\nCOFF_TIMESTAMP = 2   # stamp\n"
+                                 "Script_Tick_Rva = 16\nprologue = 41 57 41 56 41 55 41 54 56 57 55 53 48 81\n",
+                                 "mem", "case", parsed, error));
+    CHECK(parsed.name == "lower");
+    CHECK(parsed.prologue.size() == 14u && parsed.prologue[2] == 0x41u);
+
+    auto rejects = [](const char* text) {
+        vc::rage::BuildProfile profile;
+        std::string why;
+        const bool ok = vc::rage::ParseProfile(text, "mem", "bad", profile, why);
+        CHECK(!ok);
+        CHECK(!why.empty());
+    };
+    rejects("coff_timestamp = 2\nscript_tick_rva = 3\n");                              // no image_size
+    rejects("image_size = 4096\nscript_tick_rva = 3\n");                               // no timestamp
+    rejects("image_size = 4096\ncoff_timestamp = 2\n");                                // no tick rva
+    rejects("image_size = 4096\ncoff_timestamp = 2\nscript_tick_rva = 4096\n");        // rva outside the image
+    rejects("image_size = 4096\ncoff_timestamp = 2\nscript_tick_rva = 16\ngarbage line\n");  // no = sign
+    rejects("image_size = 4096\ncoff_timestamp = 2\nscript_tick_rva = 16\nsurprise = 1\n");
+    rejects("image_size = 0x1FFFFFFFF\ncoff_timestamp = 2\nscript_tick_rva = 16\n");
+    rejects("image_size = 4096\ncoff_timestamp = 2\nscript_tick_rva = 16\nprologue = 41 4\n");
+    rejects("image_size = 4096\ncoff_timestamp = 2\nscript_tick_rva = 16\nprologue = zz\n");
+    rejects("image_size = 4096\ncoff_timestamp = 2\nscript_tick_rva = 16\nprologue = 41 57 41\n");
+
+    std::vector<vc::rage::BuildProfile> list{ builtin };
+    vc::rage::BuildProfile second;
+    CHECK(vc::rage::ParseProfile("name = Other\nimage_size = 4096\ncoff_timestamp = 7\n"
+                                 "script_tick_rva = 16\n",
+                                 "mem", "other", second, error));
+    list.push_back(second);
+    CHECK(vc::rage::MatchProfile(list, builtin.imageSize, builtin.coffTimestamp) == &list[0]);
+    CHECK(vc::rage::MatchProfile(list, 4096u, 7u) == &list[1]);
+    CHECK(vc::rage::MatchProfile(list, 4096u, 8u) == nullptr);
+    CHECK(vc::rage::MatchProfile(list, builtin.imageSize, 7u) == nullptr);
+}
+
+// Launcher family detection from module and folder names.
+void TestLauncherDetection() {
+    using vc::LauncherFamily;
+    CHECK(vc::DetectLauncher({ "game.exe", "vise_core.dll" }, {}) == LauncherFamily::Vise);
+    CHECK(vc::DetectLauncher({ "game.exe", "visehook.dll" }, {}) == LauncherFamily::Vise);
+    CHECK(vc::DetectLauncher({ "game.exe", "vodka_launcher.dll" }, {}) == LauncherFamily::Vodka);
+    CHECK(vc::DetectLauncher({ "game.exe" }, { "vodka.exe", "mods" }) == LauncherFamily::Vodka);
+    CHECK(vc::DetectLauncher({ "minixs_host.dll", "game.exe" }, {}) == LauncherFamily::MiniXs);
+    CHECK(vc::DetectLauncher({ "game.exe" }, { "larp.exe" }) == LauncherFamily::Larp);
+    CHECK(vc::DetectLauncher({ "game.exe", "dinput8.dll" }, {}) == LauncherFamily::AsiStandalone);
+    CHECK(vc::DetectLauncher({ "game.exe", "winmm.dll" }, {}) == LauncherFamily::AsiStandalone);
+    CHECK(vc::DetectLauncher({ "game.exe" }, { "mods" }) == LauncherFamily::Unknown);
+    CHECK(vc::DetectLauncher({}, {}) == LauncherFamily::Unknown);
+    // A VISE host wins over the launcher name: it drives the ticks itself.
+    CHECK(vc::DetectLauncher({ "vodka_launcher.dll", "vise_core.dll" }, {}) == LauncherFamily::Vise);
+    CHECK(std::string(vc::LauncherName(LauncherFamily::Vodka)) == "Vodka");
+    CHECK(std::string(vc::LauncherName(LauncherFamily::AsiStandalone)) == "Standalone ASI");
+}
+
 int main() {
     TestRuntimeDetection();
+    TestBuildProfiles();
+    TestLauncherDetection();
     TestKeyNames();
     TestMenuNavTracker();
     TestPadChordLatch();

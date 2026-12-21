@@ -30,6 +30,7 @@
 #include <mutex>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace vc::rage {
@@ -271,16 +272,29 @@ __declspec(noinline) bool TryCopyBytesGuarded(const void* address,
     }
 }
 
-bool VerifyMappedCodeRegion(std::uintptr_t imageBase) noexcept {
-    if (kScriptTickRva >= kExpectedImageSize ||
-        kScriptTickPrologue.size() > static_cast<std::size_t>(kExpectedImageSize - kScriptTickRva)) {
+// ---------------------------------------------------------------- build profiles
+
+std::mutex g_profileLock;
+std::vector<BuildProfile> g_profiles{ Builtin() };  // the validated build is always first
+std::vector<std::string> g_profileNotes;
+std::optional<BuildProfile> g_matched;
+std::vector<PeIdentity> g_candidates;
+std::atomic<bool> g_engineRoutines{ true };
+
+bool VerifyMappedCodeRegion(std::uintptr_t imageBase, const BuildProfile& profile) noexcept {
+    if (profile.scriptTickRva >= profile.imageSize ||
+        profile.prologue.size() > static_cast<std::size_t>(profile.imageSize - profile.scriptTickRva)) {
         return false;
     }
-    if (imageBase > (std::numeric_limits<std::uintptr_t>::max)() - kScriptTickRva) {
+    if (imageBase > (std::numeric_limits<std::uintptr_t>::max)() - profile.scriptTickRva) {
         return false;
+    }
+    if (profile.prologue.empty()) {
+        // No prologue to compare: the address only has to be executable code inside the image.
+        return IsExecutableAddr(imageBase + profile.scriptTickRva);
     }
 
-    const auto targetAddr = reinterpret_cast<LPCVOID>(imageBase + kScriptTickRva);
+    const auto targetAddr = reinterpret_cast<LPCVOID>(imageBase + profile.scriptTickRva);
     MEMORY_BASIC_INFORMATION codeMbi{};
     if (VirtualQuery(targetAddr, &codeMbi, sizeof(codeMbi)) != sizeof(codeMbi)) {
         return false;
@@ -289,7 +303,7 @@ bool VerifyMappedCodeRegion(std::uintptr_t imageBase) noexcept {
         return false;
     }
 
-    if (TryMatchBytesGuarded(targetAddr, kScriptTickPrologue.data(), kScriptTickPrologue.size())) {
+    if (TryMatchBytesGuarded(targetAddr, profile.prologue.data(), profile.prologue.size())) {
         return true;
     }
 
@@ -310,7 +324,7 @@ bool VerifyMappedCodeRegion(std::uintptr_t imageBase) noexcept {
     if (head[0] == 0xE9u) {
         int32_t rel32 = 0;
         std::memcpy(&rel32, head.data() + 1u, sizeof(rel32));
-        const uintptr_t dst = (imageBase + kScriptTickRva + 5u) +
+        const uintptr_t dst = (imageBase + profile.scriptTickRva + 5u) +
                               static_cast<uintptr_t>(static_cast<intptr_t>(rel32));
         return IsExecutableAddr(dst);
     }
@@ -318,9 +332,40 @@ bool VerifyMappedCodeRegion(std::uintptr_t imageBase) noexcept {
     return false;
 }
 
-std::optional<std::uintptr_t> FindMappedHostImage() noexcept {
+struct HostMatch {
+    std::uintptr_t base = 0u;
+    BuildProfile profile;
+};
+
+// Records a game-sized image for the probe report (largest first, at most 24).
+void NoteCandidate(const PeIdentity& identity) {
+    constexpr std::uint32_t kMinGameImageSize = 8u * 1024u * 1024u;
+    constexpr std::size_t kMaxCandidates = 24u;
+    if (identity.imageSize < kMinGameImageSize) {
+        return;
+    }
+    if (std::any_of(g_candidates.begin(), g_candidates.end(), [&identity](const PeIdentity& seen) {
+            return seen.imageSize == identity.imageSize && seen.coffTimestamp == identity.coffTimestamp;
+        })) {
+        return;
+    }
+    g_candidates.push_back(identity);
+    std::sort(g_candidates.begin(), g_candidates.end(), [](const PeIdentity& a, const PeIdentity& b) {
+        return a.imageSize > b.imageSize;
+    });
+    if (g_candidates.size() > kMaxCandidates) {
+        g_candidates.resize(kMaxCandidates);
+    }
+}
+
+std::optional<HostMatch> FindMappedHostImage() noexcept {
     constexpr std::size_t kPeHeaderScanBytes = 4096u;
     std::array<std::byte, kPeHeaderScanBytes> headerBuf{};
+    std::vector<BuildProfile> profiles;
+    {
+        const std::lock_guard<std::mutex> lock(g_profileLock);
+        profiles = g_profiles;
+    }
 
     std::uintptr_t address = 0u;
     MEMORY_BASIC_INFORMATION mbi{};
@@ -335,11 +380,12 @@ std::optional<std::uintptr_t> FindMappedHostImage() noexcept {
             const std::size_t copySize = (std::min)(regionSize, kPeHeaderScanBytes);
             if (TryCopyPeHeaderBytes(mbi.BaseAddress, copySize, headerBuf.data())) {
                 const auto pe = InspectPeHeader(std::span<const std::byte>(headerBuf.data(), copySize));
-                if (pe.has_value() &&
-                    pe->imageSize == kExpectedImageSize &&
-                    pe->coffTimestamp == kExpectedCoffTimestamp &&
-                    VerifyMappedCodeRegion(regionBase)) {
-                    return regionBase;
+                if (pe.has_value()) {
+                    NoteCandidate(*pe);
+                    if (const BuildProfile* profile = MatchProfile(profiles, pe->imageSize, pe->coffTimestamp);
+                        profile != nullptr && VerifyMappedCodeRegion(regionBase, *profile)) {
+                        return HostMatch{ regionBase, *profile };
+                    }
                 }
             }
         }
@@ -986,13 +1032,25 @@ void ScriptTickDetour(void* scriptThread) {
 
 void BootstrapWorker() {
     while (!g_bridge.shuttingDown.load(std::memory_order_acquire)) {
-        const auto matchBase = FindMappedHostImage();
-        if (matchBase.has_value()) {
-            const uint64_t imageBase = static_cast<uint64_t>(*matchBase);
+        const auto match = FindMappedHostImage();
+        if (match.has_value()) {
+            const uint64_t imageBase = static_cast<uint64_t>(match->base);
+            const BuildProfile& profile = match->profile;
             g_bridge.imageBase = imageBase;
-            g_bridge.imageSize = kExpectedImageSize;
+            g_bridge.imageSize = profile.imageSize;
+            {
+                const std::lock_guard<std::mutex> lock(g_profileLock);
+                g_matched = profile;
+            }
+            g_engineRoutines.store(profile.engineRoutines, std::memory_order_release);
 
-            auto discovered = DiscoverPdataNativeHandlers(imageBase, kExpectedImageSize);
+            if (profile.prologue.empty()) {
+                SetStatus(RuntimeStatus::State::Failed,
+                          "Profile '" + profile.name + "' matched, but it has no prologue to hook");
+                return;
+            }
+
+            auto discovered = DiscoverPdataNativeHandlers(imageBase, profile.imageSize);
             g_bridge.nativeTable.Clear();
             for (const auto& entry : discovered) {
                 (void)g_bridge.nativeTable.InsertIfAbsent(entry.hash, entry.handlerAddr);
@@ -1003,7 +1061,7 @@ void BootstrapWorker() {
                 return;
             }
 
-            void* contextFn = LocateScriptContextProbe(imageBase, kExpectedImageSize);
+            void* contextFn = LocateScriptContextProbe(imageBase, profile.imageSize);
             g_bridge.contextProbe.store(contextFn, std::memory_order_release);
             g_bridge.contextProbeFaulted.store(false, std::memory_order_release);
 
@@ -1027,15 +1085,16 @@ void BootstrapWorker() {
             g_bridge.totalTicks.store(0u, std::memory_order_relaxed);
             g_bridge.richScriptLocked.store(false, std::memory_order_relaxed);
 
-            void* targetAddr = reinterpret_cast<void*>(static_cast<uintptr_t>(imageBase + kScriptTickRva));
+            void* targetAddr = reinterpret_cast<void*>(static_cast<uintptr_t>(imageBase + profile.scriptTickRva));
             std::string hookErr;
             // A peer plugin may be mid-patch; on timeout install anyway, as before the lock existed.
             const ScriptHookLock hookLock(2000u);
+            const std::size_t patchLen = profile.prologue.size();
             if (!g_bridge.scriptHook.Install(
                     targetAddr,
                     reinterpret_cast<void*>(&ScriptTickDetour),
-                    kScriptTickPrologue,
-                    kScriptTickPatchLen,
+                    profile.prologue,
+                    patchLen,
                     &hookErr,
                     &g_bridge.originalInterp)) {
                 SetStatus(RuntimeStatus::State::Failed, "scrThread hook failed: " + hookErr);
@@ -1043,9 +1102,10 @@ void BootstrapWorker() {
             }
 
             g_bridge.active.store(true, std::memory_order_release);
-            char msg[160]{};
+            char msg[200]{};
             std::snprintf(msg, sizeof(msg),
-                          "Attached 1.0.2.1 @ 0x%llX (%zu natives%s)",
+                          "Attached %s @ 0x%llX (%zu natives%s)",
+                          profile.name.c_str(),
                           static_cast<unsigned long long>(imageBase),
                           g_bridge.nativeTable.Count(),
                           g_bridge.scriptHook.IsChained() ? ", chained" : "");
@@ -1219,7 +1279,8 @@ void Start(ScriptTickCallback onTick) {
 }
 
 uint64_t FindImageBase() noexcept {
-    return static_cast<uint64_t>(FindMappedHostImage().value_or(0u));
+    const auto match = FindMappedHostImage();
+    return match.has_value() ? static_cast<uint64_t>(match->base) : 0u;
 }
 
 bool IsReady() noexcept {
@@ -1242,7 +1303,60 @@ RuntimeStatus GetStatus() {
                            !g_bridge.contextProbeFaulted.load(std::memory_order_acquire);
     s.richScriptLocked = g_bridge.richScriptLocked.load(std::memory_order_acquire);
     s.scriptTicks = g_bridge.totalTicks.load(std::memory_order_relaxed);
+    {
+        const std::lock_guard<std::mutex> lock(g_profileLock);
+        if (g_matched.has_value()) {
+            s.profileName = g_matched->name;
+        }
+    }
+    s.engineRoutines = g_engineRoutines.load(std::memory_order_acquire);
     return s;
+}
+
+void SetProfileDirs(std::vector<std::filesystem::path> dirs) {
+    std::vector<BuildProfile> profiles{ Builtin() };
+    std::vector<std::string> notes;
+    for (const std::filesystem::path& dir : dirs) {
+        for (BuildProfile& profile : LoadProfiles(dir, &notes)) {
+            const bool sameBuild = std::any_of(
+                profiles.begin(), profiles.end(), [&profile](const BuildProfile& other) {
+                    return other.imageSize == profile.imageSize &&
+                           other.coffTimestamp == profile.coffTimestamp;
+                });
+            if (sameBuild) {
+                notes.push_back(profile.id + " skipped: a profile for this build is already loaded");
+                continue;
+            }
+            profiles.push_back(std::move(profile));
+        }
+    }
+    const std::lock_guard<std::mutex> lock(g_profileLock);
+    g_profileNotes = std::move(notes);
+    g_profiles = std::move(profiles);
+}
+
+std::vector<BuildProfile> ProfileSnapshot() {
+    const std::lock_guard<std::mutex> lock(g_profileLock);
+    return g_profiles;
+}
+
+std::optional<BuildProfile> MatchedProfile() {
+    const std::lock_guard<std::mutex> lock(g_profileLock);
+    return g_matched;
+}
+
+std::vector<PeIdentity> CandidateImages() {
+    const std::lock_guard<std::mutex> lock(g_profileLock);
+    return g_candidates;
+}
+
+std::vector<std::string> ProfileNotes() {
+    const std::lock_guard<std::mutex> lock(g_profileLock);
+    return g_profileNotes;
+}
+
+bool EngineRoutinesAllowed() noexcept {
+    return g_engineRoutines.load(std::memory_order_acquire);
 }
 
 void ShutdownForProcessExit() noexcept {

@@ -4,6 +4,8 @@
 
 #include "game_memory.h"
 
+#include "rage_runtime.h"
+
 #ifndef WIN32_LEAN_AND_MEAN
 #  define WIN32_LEAN_AND_MEAN
 #endif
@@ -255,10 +257,16 @@ bool GuidSane(const vise::NativeHandle& g) noexcept {
 
 } // namespace
 
+// The RVAs below are only valid for a build whose profile says `engine_routines = 1`. On any other
+// build the address would be executable and wrong, so the call must be refused before it happens.
+bool EngineAllowed() noexcept {
+    return rage::EngineRoutinesAllowed();
+}
+
 bool SnapshotVehiclePool(uintptr_t imageBase, VehiclePoolSnapshot& out) noexcept {
     out = {};
     RawPool raw{};
-    if (imageBase == 0u || !ReadVehiclePool(imageBase, raw)) {
+    if (imageBase == 0u || !EngineAllowed() || !ReadVehiclePool(imageBase, raw)) {
         return false;
     }
     out.storage = raw.storage;
@@ -275,7 +283,7 @@ bool SnapshotVehiclePool(uintptr_t imageBase, VehiclePoolSnapshot& out) noexcept
 }
 
 int SubmitVehicleCreate(uintptr_t imageBase, uint64_t model64, vise::Vec3 pos, float headingRad) noexcept {
-    if (imageBase == 0u || model64 == 0u || !IsCode(imageBase + kRvaVehicleCreateSubmit)) {
+    if (imageBase == 0u || model64 == 0u || !EngineAllowed() || !IsCode(imageBase + kRvaVehicleCreateSubmit)) {
         return -1;
     }
     VehicleCreateRequest req{};
@@ -305,7 +313,8 @@ int FindSpawnedVehicle(const vise_host_api_v1* host,
                        vise::NativeHandle& out) noexcept {
     out = {};
     RawPool raw{};
-    if (imageBase == 0u || !IsCode(imageBase + kRvaEntityToGuid) || !ReadVehiclePool(imageBase, raw) ||
+    if (imageBase == 0u || !EngineAllowed() || !IsCode(imageBase + kRvaEntityToGuid) ||
+        !ReadVehiclePool(imageBase, raw) ||
         raw.storage != before.storage || raw.slots != before.slots || raw.capacity != before.capacity ||
         before.states.size() != raw.capacity) {
         return -1;
@@ -354,7 +363,8 @@ int FindSpawnedVehicle(const vise_host_api_v1* host,
 }
 
 bool SubmitWeaponAcquire(uintptr_t imageBase, vise::NativeHandle ped, uint32_t weaponKey, uint32_t ammo) noexcept {
-    if (imageBase == 0u || !ped.valid() || weaponKey == 0u || !IsCode(imageBase + kRvaPedResolve) ||
+    if (imageBase == 0u || !EngineAllowed() || !ped.valid() || weaponKey == 0u ||
+        !IsCode(imageBase + kRvaPedResolve) ||
         !IsCode(imageBase + kRvaInventoryById) || !IsCode(imageBase + kRvaWeaponTxSubmit)) {
         return false;
     }
@@ -382,7 +392,8 @@ int64_t AddCashClamped(int64_t balance, int64_t delta) noexcept {
 
 // Address of the wallet's quantity field, 0 when the wallet cannot be reached.
 uintptr_t WalletQuantityAddress(uintptr_t imageBase) noexcept {
-    if (imageBase == 0u || !IsCode(imageBase + kRvaLocalPlayerInventory) || !IsCode(imageBase + kRvaItemDefLookup) ||
+    if (imageBase == 0u || !EngineAllowed() || !IsCode(imageBase + kRvaLocalPlayerInventory) ||
+        !IsCode(imageBase + kRvaItemDefLookup) ||
         !IsCode(imageBase + kRvaInventoryForEach) || !IsCode(imageBase + kRvaInventoryFindFirst)) {
         return 0u;
     }
@@ -412,7 +423,7 @@ bool StepPaintScan(const vise_host_api_v1* host, uintptr_t imageBase, PaintScan&
     }
     if (!scan.started) {
         uintptr_t catalog = 0u;
-        if (imageBase == 0u || !SafeRead(imageBase + kRvaModItemCatalog, catalog) ||
+        if (imageBase == 0u || !EngineAllowed() || !SafeRead(imageBase + kRvaModItemCatalog, catalog) ||
             !SafeRead(imageBase + kRvaItemDatabaseBase, scan.database) || scan.database < 0x10000u ||
             !SafeRead(catalog + 0x14u, scan.count) || scan.count == 0u || scan.count > 32768u ||
             !SafeRead(catalog + 0x18u, scan.offsets)) {
@@ -502,7 +513,8 @@ std::vector<NearbyPed> FindNearbyPeds(const vise_host_api_v1* host, uintptr_t im
     std::vector<NearbyPed> out;
     uintptr_t poolPtr = 0u;
     RawPool raw{};
-    if (imageBase == 0u || maxResults == 0u || !vise::game::is_finite(pos) || !IsCode(imageBase + kRvaEntityToGuid) ||
+    if (imageBase == 0u || maxResults == 0u || !EngineAllowed() || !vise::game::is_finite(pos) ||
+        !IsCode(imageBase + kRvaEntityToGuid) ||
         !SafeRead(imageBase + kRvaPedPoolPtr, poolPtr) || poolPtr < 0x10000u || !SafeRead(poolPtr, raw) ||
         raw.storage < 0x10000u || raw.slots < 0x10000u || raw.stride < 0x40u || raw.stride > 0x4000u ||
         raw.capacity == 0u || raw.capacity > 16384u || raw.mask == 0u) {
@@ -554,7 +566,8 @@ std::vector<uint32_t> EnumerateOutfitPresets(uintptr_t imageBase, size_t maxEntr
     std::vector<uint32_t> out;
     uint32_t groupCount = 0u;
     uintptr_t groups = 0u;
-    if (imageBase == 0u || maxEntries == 0u || !SafeRead(imageBase + kRvaPresetOutfitGroupCount, groupCount) ||
+    if (imageBase == 0u || maxEntries == 0u || !EngineAllowed() ||
+        !SafeRead(imageBase + kRvaPresetOutfitGroupCount, groupCount) ||
         groupCount == 0u || groupCount > 65536u || !SafeRead(imageBase + kRvaPresetOutfitGroups, groups) ||
         groups < 0x10000u) {
         return out;

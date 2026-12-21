@@ -4,6 +4,8 @@
 #include "input.h"
 #include "menu_bridge.h"
 #include "brand_identity.hpp"
+#include "launcher.h"
+#include "probe.h"
 #include "search.h"
 #include "version.h"
 
@@ -341,6 +343,21 @@ void PollCapture(Config& cfg) {
     }
 }
 
+// The hosting launcher cannot change while the game runs, so it is detected once.
+const char* LauncherDisplay() {
+    static const std::string name = [] {
+        return std::string(LauncherName(DetectLauncher(LoadedModuleNames(), {})));
+    }();
+    return name.c_str();
+}
+
+void WriteProbeReport() {
+    std::string path;
+    std::string error;
+    Notice(probe::Write(path, error) ? ("Probe report written to " + path)
+                                     : ("Probe report failed: " + error));
+}
+
 void BuildSettingsRows(std::vector<RowDef>& rows, Config& cfg) {
     auto sectionStart = [&rows](RowDef r) {
         r.dashedBefore = true;
@@ -425,6 +442,20 @@ void BuildSettingsRows(std::vector<RowDef>& rows, Config& cfg) {
     sectionStart(Value("Runtime", MenuBridge::RuntimeName(),
                        "VISE: running through the VISE host. Standalone ASI: Leonida Trainer's own script hook.",
                        [](const RowInput&) {}));
+    rows.push_back(Value("Launcher", LauncherDisplay(),
+                         "The launcher that loaded the game: Vodka, MiniXS, Larp, VISE or a plain ASI loader.",
+                         [](const RowInput&) {}));
+    const rage::RuntimeStatus status = MenuBridge::GetRuntimeStatus();
+    rows.push_back(Value("Game Build",
+                         status.profileName.empty() ? std::string("No profile for this build") : status.profileName,
+                         "The build profile that matched. Drop a .profile into profiles\\ next to the .asi to add a build.",
+                         [](const RowInput&) {}));
+    rows.push_back(Value("Engine Routines", status.engineRoutines ? std::string("Enabled") : std::string("Off for this build"),
+                         "Spawner, weapons, cash and paint need offsets that are only verified per build.",
+                         [](const RowInput&) {}));
+    rows.push_back(Action("Write Probe Report", "PROBE",
+                          "Saves probe.txt (launcher, build, modules, profile problems). Send that file to the project.",
+                          [] { WriteProbeReport(); }));
 }
 
 std::vector<RowDef> BuildRows(SandboxToggles& t, const SandboxSnapshot& snap) {
@@ -1135,6 +1166,19 @@ void Render(bool* open, Config& config) {
 
     const SandboxSnapshot snap = MenuBridge::GetSnapshot();
     const rage::RuntimeStatus rt = MenuBridge::GetRuntimeStatus();
+    // An attach failure is exactly the case where the report matters, and the user may never open
+    // Settings: write it once, without asking.
+    if (rt.state == rage::RuntimeStatus::State::Failed) {
+        static bool wrote = false;
+        if (!wrote) {
+            wrote = true;
+            std::string path;
+            std::string error;
+            if (probe::Write(path, error)) {
+                Notice("Build not supported yet - probe report saved to " + path);
+            }
+        }
+    }
     SandboxToggles toggles = MenuBridge::GetToggles();
     const SandboxToggles before = toggles;
     const int pageAtStart = g_page;

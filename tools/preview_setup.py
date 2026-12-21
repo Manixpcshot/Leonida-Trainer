@@ -248,9 +248,9 @@ def glass_button(sheet: Sheet, x: float, y: float, label: str, accent=None, heig
 def top_bar(sheet: Sheet, step: int) -> None:
     sheet.logo((20, 14, 54, 48))
     sheet.text("Leonida Trainer", 62, 12, "heading", TEXT, name="title")
-    sheet.text("setup v1.2.5", 62, 41, "small", MUTED, name="setup version")
+    sheet.text("setup v1.3.0", 62, 41, "small", MUTED, name="setup version")
     x = 920.0
-    for label, accent in (("Update setup to v1.2.5", WARN), ("GitHub", None), ("Log", None)):
+    for label, accent in (("Update setup to v1.3.0", WARN), ("GitHub", None), ("Log", None)):
         width = text_w(label, "button") + 28
         x -= width
         glass_button(sheet, x, 18, label, accent)
@@ -322,7 +322,7 @@ def page_folder(sheet: Sheet) -> None:
         ("Visual C++ runtime", "ready", OK, None),
         ("ViceHook", "not found", MUTED, "Install ViceHook"),
     ]
-    height = 24 + len(rows) * 30 + 44
+    height = 24 + len(rows) * 30 + 70
     box = (PAGE[0], p.y, PAGE[2], p.y + height)
     sheet.glass(box, radius=14, alpha=12)
     y = box[1] + 10
@@ -332,6 +332,15 @@ def page_folder(sheet: Sheet) -> None:
         if action:
             glass_button(sheet, box[2] - 16 - (text_w(action, "button") + 28), y - 4, action)
         y += 30
+    # the detected launcher family, above the one-click run
+    sheet.text("Launcher", box[0] + 16, y + 4, "small", MUTED, name="launcher label")
+    sheet.text("Vodka", box[0] + 16 + text_w("Launcher", "small") + 10, y + 3, "small", OK,
+               name="launcher name")
+    sheet.text("the mods folder sits next to the launcher exe",
+               box[0] + 16 + text_w("Launcher", "small") + text_w("Vodka", "small") + 22,
+               y + 4, "small", MUTED, name="launcher note")
+    y += 26
+
     # footer of the panel: the one-click "install what is missing" run and its progress
     label = "Install what is missing"
     width = glass_button(sheet, box[0] + 16, y + 4, label, accent=ACCENT, height=34.0)
@@ -446,6 +455,7 @@ def page_done(sheet: Sheet) -> None:
     x = PAGE[0]
     for label in ("Game folder", "Settings folder", "Mods folder"):
         x += glass_button(sheet, x, p.y, label, height=34) + 8
+    x += glass_button(sheet, x, p.y, "Probe report", height=34, enabled=False) + 8
 
 
 def main() -> None:

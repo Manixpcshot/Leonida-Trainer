@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(LeonidaTrainer VERSION 1.2.5 LANGUAGES C CXX)
+project(LeonidaTrainer VERSION 1.3.0 LANGUAGES C CXX)
 
 # One version source: project(VERSION) (+ prerelease suffix) -> build/gen/version.h, used by code, version.rc and packaging.
 set(LEONIDATRAINER_VERSION_SUFFIX "")
@@ -63,6 +63,8 @@ add_library(LeonidaTrainer SHARED
     src/rage/inline_hook.h
     src/rage/inline_hook.cpp
     src/rage/script_scheduler.h
+    src/rage/build_profile.h
+    src/rage/build_profile.cpp
     src/rage/rage_runtime.h
     src/rage/rage_runtime.cpp
     src/rage/game_memory.h
@@ -75,6 +77,10 @@ add_library(LeonidaTrainer SHARED
     src/menu_bridge.cpp
     src/input.h
     src/input.cpp
+    src/launcher.h
+    src/launcher.cpp
+    src/probe.h
+    src/probe.cpp
     src/menu.h
     src/menu.cpp
     src/dxgi_hook.h
@@ -132,7 +138,9 @@ add_executable(leonidatrainer_tests
     src/waypoints.cpp
     src/rage/fault_guard.cpp
     src/rage/inline_hook.cpp
+    src/rage/build_profile.cpp
     src/rage/rage_runtime.cpp
+    src/launcher.cpp
     src/rage/game_memory.cpp
     src/sandbox.cpp
     src/search.h

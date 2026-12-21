@@ -6,6 +6,7 @@
 #include "menu.h"
 #include "menu_bridge.h"
 #include "ltcore.h"
+#include "probe.h"
 #include "vtable_indices.h"
 
 #include <MinHook.h>
@@ -845,6 +846,10 @@ void Install(HMODULE hModule) {
     const std::filesystem::path moduleDir = GetModuleDirectory(hModule);
     ltcore::DataFile(moduleDir, L"Leonida Trainer", L"LeonidaTrainerWaypoints.ini");
     g_dataDir = ltcore::DataFile(moduleDir, L"Leonida Trainer", L"LeonidaTrainer.ini").parent_path();
+    // Build profiles are read before anything looks for the game image: a new build is a data file,
+    // not a new release. The probe report needs both folders to show what the trainer sees.
+    vc::probe::Configure(moduleDir, g_dataDir);
+    vc::rage::SetProfileDirs({ moduleDir / L"profiles", g_dataDir / L"profiles" });
     g_config = LoadOrCreateConfig(g_dataDir);
     GetIniWriteTime(g_lastIniWriteTime);
     g_lastIniCheckTick = GetTickCount64();
