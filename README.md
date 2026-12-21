@@ -63,9 +63,10 @@ Two ways in, both from [Releases](https://github.com/Manixpcshot/Leonida-Trainer
 5. Start the game through Vodka and press `F7`.
 
 The setup checks the Visual C++ runtime first and installs it from Microsoft when it is missing;
-when it is already there nothing happens. If the folder has no ASI loader yet, one button fetches
-Ultimate ASI Loader and drops `dinput8.dll` in for you, and another installs ViceHook for the mods
-that need it.
+when it is already there nothing happens. If something is missing, **Install what is missing** does
+all of it in one run — Ultimate ASI Loader (`dinput8.dll`), the Visual C++ runtime and ViceHook — and
+then reports what it did. Each of the three is also available on its own, and the panel counts
+"2 of 3 ready".
 
 <p align="center">
   <img src="docs/images/setup-1-folder.png" alt="Step 1: the game folder and what the PC has" width="49%">
@@ -86,6 +87,9 @@ and restarts itself.
 
 Third-party mods are downloaded from their own GitHub releases and installed into your launcher
 folder; nothing is bundled and each mod stays under its author's license:
+
+Each mod has its own tile, drawn for this project and bundled in the setup, so the list looks the
+same with no internet; the version and size still come from the author's GitHub release.
 
 | Mod | Author | What the setup does |
 |---|---|---|

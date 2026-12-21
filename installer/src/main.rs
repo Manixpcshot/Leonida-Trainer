@@ -49,11 +49,30 @@ const VC_REDIST_URL: &str = "https://aka.ms/vs/17/release/vc_redist.x64.exe";
 const VC_REDIST_PAGE: &str = "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist";
 const USER_AGENT: &str = "LeonidaTrainer-Setup";
 
-const ACCENT: Color32 = Color32::from_rgb(88, 150, 255);
-const OK: Color32 = Color32::from_rgb(94, 201, 130);
-const WARN: Color32 = Color32::from_rgb(226, 176, 74);
-const ERR: Color32 = Color32::from_rgb(232, 106, 116);
-const DIM: Color32 = Color32::from_rgb(150, 156, 168);
+/// Brand display font for headings, the same one the banner uses.
+const DISPLAY_FONT: &[u8] = include_bytes!("../../tools/fonts/Audiowide.ttf");
+
+/// One square picture per mod, in `MODS` order: dark navy tiles with the mod's own subject, so the
+/// mods step looks right with no internet at all.
+const MOD_ART: [&[u8]; 4] = [
+    include_bytes!("../../assets/mods/grandtheftmenu.png"),
+    include_bytes!("../../assets/mods/leonida-map-tracker.png"),
+    include_bytes!("../../assets/mods/real-car-logos.png"),
+    include_bytes!("../../assets/mods/persistent-bodyguard.png"),
+];
+
+const ACCENT: Color32 = Color32::from_rgb(96, 156, 255);
+const PRIMARY: Color32 = Color32::from_rgb(46, 98, 222);
+const PRIMARY_HOVER: Color32 = Color32::from_rgb(62, 118, 240);
+const OK: Color32 = Color32::from_rgb(104, 214, 142);
+const WARN: Color32 = Color32::from_rgb(238, 186, 88);
+const ERR: Color32 = Color32::from_rgb(240, 118, 128);
+const TEXT: Color32 = Color32::from_rgb(240, 243, 250);
+const BODY: Color32 = Color32::from_rgb(190, 197, 212);
+const DIM: Color32 = Color32::from_rgb(164, 172, 188);
+const SLATE: Color32 = Color32::from_rgb(40, 47, 67);
+const SLATE_HOVER: Color32 = Color32::from_rgb(56, 66, 94);
+const SLATE_ACTIVE: Color32 = Color32::from_rgb(70, 84, 120);
 
 // ---------------------------------------------------------------- releases
 
@@ -246,20 +265,6 @@ enum Phase {
 
 /// Thumbnail for one mod row: the picture when it could be fetched, otherwise the caller draws the
 /// author's initials on a coloured tile, so a row never looks broken.
-struct ModArt {
-    asked: bool,
-    texture: Option<TextureHandle>,
-}
-
-impl ModArt {
-    fn new() -> Self {
-        Self {
-            asked: false,
-            texture: None,
-        }
-    }
-}
-
 struct ModUi {
     phase: Phase,
     version: String,
@@ -292,9 +297,10 @@ enum Msg {
     UpdateDone(String),
     UpdateFailed(String),
     ModChecked(usize, Result<Release, String>),
-    ModArt(usize, Result<Vec<u8>, String>),
     ModsChecked,
     ModDone(usize, Result<String, String>),
+    FixLine(String),
+    FixDone(String),
 }
 
 // ---------------------------------------------------------------- files and paths
@@ -337,11 +343,34 @@ impl Step {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Target {
     exists: bool,
     loader: Option<&'static str>,
     exes: usize,
+    /// A subfolder that holds a `.exe` while the picked folder has none: some launchers keep
+    /// everything in `bin\` or in one named launcher folder.
+    child: Option<String>,
+}
+
+fn scan_folder(dir: &Path, loader: &mut Option<&'static str>, exes: &mut usize) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let lower = name.to_ascii_lowercase();
+        if matches!(lower.as_str(), "dinput8.dll" | "winmm.dll" | "version.dll") {
+            *loader = Some(match lower.as_str() {
+                "winmm.dll" => "winmm.dll",
+                "version.dll" => "version.dll",
+                _ => "dinput8.dll",
+            });
+        }
+        if lower.ends_with(".exe") {
+            *exes += 1;
+        }
+    }
 }
 
 fn inspect(path: &str) -> Target {
@@ -349,6 +378,7 @@ fn inspect(path: &str) -> Target {
         exists: false,
         loader: None,
         exes: 0,
+        child: None,
     };
     let trimmed = path.trim();
     if trimmed.is_empty() {
@@ -359,19 +389,35 @@ fn inspect(path: &str) -> Target {
         return out;
     }
     out.exists = true;
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().to_string();
-            let lower = name.to_ascii_lowercase();
-            if matches!(lower.as_str(), "dinput8.dll" | "winmm.dll" | "version.dll") {
-                out.loader = Some(match lower.as_str() {
-                    "winmm.dll" => "winmm.dll",
-                    "version.dll" => "version.dll",
-                    _ => "dinput8.dll",
-                });
-            }
-            if lower.ends_with(".exe") {
-                out.exes += 1;
+    scan_folder(dir, &mut out.loader, &mut out.exes);
+    if out.exes == 0 {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return out;
+        };
+        let mut folders: Vec<PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+            .collect();
+        // `bin` first: part of the family keeps the game there.
+        folders.sort_by_key(|path| {
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_ascii_lowercase())
+                .unwrap_or_default();
+            (name != "bin", name)
+        });
+        for folder in folders {
+            let (mut exes, mut loader) = (0, None);
+            scan_folder(&folder, &mut loader, &mut exes);
+            if exes > 0 {
+                if out.loader.is_none() {
+                    out.loader = loader;
+                }
+                out.child = folder
+                    .file_name()
+                    .map(|name| name.to_string_lossy().to_string());
+                break;
             }
         }
     }
@@ -662,7 +708,75 @@ fn install_vc_runtime(tx: &Sender<Msg>) -> bool {
         .map(|status| status.success())
         .unwrap_or(false);
     let _ = std::fs::remove_file(&installer);
-    ok && vc_runtime_present()
+    if !ok {
+        send(tx, Msg::Log("vc_redist returned an error (it needs administrator rights)".into()));
+    }
+    // The runtime registers its files while the installer is still closing, so a fresh install used
+    // to look like a failure on the first click and work on the second: wait for it instead.
+    for _ in 0..20 {
+        if vc_runtime_present() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    false
+}
+
+/// Latitude for the writer: a read-only game folder explains most failed writes, so say so.
+fn write_error(path: &Path, error: &std::io::Error) -> String {
+    let hint = match error.kind() {
+        std::io::ErrorKind::PermissionDenied => {
+            " — right-click the setup and choose \"Run as administrator\""
+        }
+        _ => "",
+    };
+    format!("{}: {error}{hint}", path.display())
+}
+
+/// Ultimate ASI Loader: `dinput8.dll`, next to the game exe. Shared by the button and the one-click
+/// "install what is missing" run, so both behave the same.
+fn write_asi_loader(folder: &Path) -> Result<String, String> {
+    let json = http_get(ASI_LOADER_API)?;
+    let value: serde_json::Value =
+        serde_json::from_slice(&json).map_err(|e| format!("bad JSON: {e}"))?;
+    let assets = value["assets"]
+        .as_array()
+        .ok_or("the ASI loader release has no files")?;
+    let asset = assets
+        .iter()
+        .find(|asset| {
+            let name = asset["name"].as_str().unwrap_or_default().to_ascii_lowercase();
+            name.contains("x64") && name.ends_with(".zip")
+        })
+        .ok_or("the ASI loader release has no x64 zip")?;
+    let url = asset["browser_download_url"]
+        .as_str()
+        .ok_or("the ASI loader asset has no download link")?;
+    let bytes = http_download(url)?;
+    let dll = file_from_zip(&bytes, "dinput8.dll")?;
+    let target = folder.join("dinput8.dll");
+    if target.is_file() {
+        let _ = std::fs::copy(&target, folder.join("dinput8.dll.bak"));
+    }
+    std::fs::write(&target, dll).map_err(|e| write_error(&target, &e))?;
+    Ok(format!("{} written", target.display()))
+}
+
+/// ViceHook: `ViceHook.dll` and `ViceMenu.asi` into the launcher's `mods` folder.
+fn write_vicehook(mods: &Path) -> Result<String, String> {
+    let release = fetch_asset(VICEHOOK_REPO, VICEHOOK_PREFIX, VICEHOOK_SUFFIX)?;
+    let bytes = http_download(&release.url)?;
+    let dll = file_from_zip(&bytes, "ViceHook.dll")?;
+    let menu = file_from_zip(&bytes, "ViceMenu.asi")?;
+    std::fs::create_dir_all(mods).map_err(|e| format!("{}: {e}", mods.display()))?;
+    let target = mods.join("ViceHook.dll");
+    if target.is_file() {
+        let _ = std::fs::copy(&target, mods.join("ViceHook.dll.bak"));
+    }
+    std::fs::write(&target, dll).map_err(|e| write_error(&target, &e))?;
+    let menu_path = mods.join("ViceMenu.asi");
+    std::fs::write(&menu_path, menu).map_err(|e| write_error(&menu_path, &e))?;
+    Ok(format!("{} into {}", release.tag, mods.display()))
 }
 
 fn open_in_shell(target: &str) {
@@ -697,7 +811,8 @@ struct App {
     status: String,
     log: Vec<String>,
     mods: Vec<ModUi>,
-    art: Vec<ModArt>,
+    art: Vec<Option<TextureHandle>>,
+    fix_busy: bool,
     mods_checked: bool,
     release_asked: bool,
     rx: Receiver<Msg>,
@@ -706,8 +821,14 @@ struct App {
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        fonts(&cc.egui_ctx);
         style(&cc.egui_ctx);
         let (tx, rx) = channel();
+        let art: Vec<Option<TextureHandle>> = MOD_ART
+            .iter()
+            .enumerate()
+            .map(|(index, bytes)| load_tile(&cc.egui_ctx, bytes, &format!("mod-art-{index}")))
+            .collect();
 
         let path = std::env::var("LEONIDATRAINER_DIR")
             .ok()
@@ -734,7 +855,8 @@ impl App {
             status: "Ready. Point the setup at your Vodka launcher folder.".into(),
             log: Vec::new(),
             mods: MODS.iter().map(|_| ModUi::new()).collect(),
-            art: MODS.iter().map(|_| ModArt::new()).collect(),
+            art,
+            fix_busy: false,
             mods_checked: false,
             release_asked: false,
             rx,
@@ -752,7 +874,6 @@ impl App {
         app.check_prereq(&ctx);
         app.check_update(&ctx);
         app.check_mods(&ctx);
-        app.fetch_art(&ctx);
         app
     }
 
@@ -766,12 +887,38 @@ impl App {
         }
     }
 
-    fn folder(&self) -> Option<PathBuf> {
-        let trimmed = self.path.trim();
-        if trimmed.is_empty() || !self.target.exists {
+    /// The folder the setup writes the loader into: the picked one, or the subfolder that holds the
+    /// game exe. Re-read from disk every time, so a folder that only became valid while the window was
+    /// open cannot make the first click fail and the second one work.
+    fn folder(&mut self) -> Option<PathBuf> {
+        self.refresh_target();
+        let trimmed = self.path.trim().to_string();
+        if trimmed.is_empty() {
+            self.status = "Pick the launcher folder on step 1 first.".into();
+            self.push_log("install skipped: no launcher folder yet".into());
             return None;
         }
-        Some(PathBuf::from(trimmed))
+        if !self.target.exists {
+            self.status = format!("{trimmed} is not a folder any more — pick it again on step 1.");
+            self.push_log(format!("install skipped: {trimmed} is not a folder"));
+            return None;
+        }
+        let picked = PathBuf::from(&trimmed);
+        Some(match (&self.target.child, self.target.exes) {
+            (Some(child), 0) => picked.join(child),
+            _ => picked,
+        })
+    }
+
+    /// How many of the three prerequisites are ready, for the summary line.
+    fn prereq_ready(&self) -> (usize, usize) {
+        let loader = self.target.loader.is_some();
+        let vc = self.prereq == Some(true);
+        let hook = vicehook_present(&self.path);
+        (
+            [loader, vc, hook].iter().filter(|ready| **ready).count(),
+            3,
+        )
     }
 
     fn refresh_target(&mut self) {
@@ -835,52 +982,6 @@ impl App {
         self.check_mods(ctx);
     }
 
-    /// One thumbnail per mod: the repository card image, else the author's avatar, else nothing and
-    /// the row keeps its initials tile. Only real images are cached, so a bad answer is retried next
-    /// time instead of being remembered.
-    fn fetch_art(&mut self, ctx: &egui::Context) {
-        for (index, entry) in MODS.iter().enumerate() {
-            if self.art[index].asked || self.art[index].texture.is_some() {
-                continue;
-            }
-            self.art[index].asked = true;
-            let tx = self.tx.clone();
-            let ctx = ctx.clone();
-            let repo = entry.repo;
-            std::thread::spawn(move || {
-                let cache = data_dir().join(format!("mod-art-{index}.png"));
-                if let Ok(bytes) = std::fs::read(&cache) {
-                    if looks_like_image(&bytes) {
-                        send(&tx, Msg::ModArt(index, Ok(bytes)));
-                        ctx.request_repaint();
-                        return;
-                    }
-                    let _ = std::fs::remove_file(&cache);
-                }
-
-                let owner = repo.split('/').next().unwrap_or_default().to_string();
-                let mut result = Err("no picture".to_string());
-                for url in [
-                    format!("https://opengraph.githubassets.com/1/{repo}"),
-                    format!("https://github.com/{owner}.png?size=160"),
-                ] {
-                    match http_get_with_timeout(&url, 20) {
-                        Ok(bytes) if looks_like_image(&bytes) => {
-                            let _ = std::fs::create_dir_all(data_dir());
-                            let _ = std::fs::write(&cache, &bytes);
-                            result = Ok(bytes);
-                            break;
-                        }
-                        Ok(_) => continue,
-                        Err(e) => result = Err(e),
-                    }
-                }
-                send(&tx, Msg::ModArt(index, result));
-                ctx.request_repaint();
-            });
-        }
-    }
-
     fn check_release(&mut self, ctx: &egui::Context) {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
@@ -942,33 +1043,7 @@ impl App {
         self.job = Some("Installing the ASI loader".into());
         self.status = "Fetching Ultimate ASI Loader…".into();
         std::thread::spawn(move || {
-            let result = (|| -> Result<String, String> {
-                let json = http_get(ASI_LOADER_API)?;
-                let value: serde_json::Value =
-                    serde_json::from_slice(&json).map_err(|e| format!("bad JSON: {e}"))?;
-                let assets = value["assets"]
-                    .as_array()
-                    .ok_or("the ASI loader release has no files")?;
-                let asset = assets
-                    .iter()
-                    .find(|asset| {
-                        let name = asset["name"].as_str().unwrap_or_default().to_ascii_lowercase();
-                        name.contains("x64") && name.ends_with(".zip")
-                    })
-                    .ok_or("the ASI loader release has no x64 zip")?;
-                let url = asset["browser_download_url"]
-                    .as_str()
-                    .ok_or("the ASI loader asset has no download link")?;
-                let bytes = http_download(url)?;
-                let dll = file_from_zip(&bytes, "dinput8.dll")?;
-                let target = folder.join("dinput8.dll");
-                if target.is_file() {
-                    let _ = std::fs::copy(&target, folder.join("dinput8.dll.bak"));
-                }
-                std::fs::write(&target, dll).map_err(|e| format!("{}: {e}", target.display()))?;
-                Ok(format!("{} written", target.display()))
-            })();
-            match result {
+            match write_asi_loader(&folder) {
                 Ok(line) => send(&tx, Msg::Done(line)),
                 Err(e) => send(&tx, Msg::Failed(format!("ASI loader: {e}"))),
             }
@@ -984,22 +1059,69 @@ impl App {
         self.prereq_busy = true;
         self.status = "Downloading the Visual C++ runtime…".into();
         std::thread::spawn(move || {
-            match http_download(VC_REDIST_URL) {
-                Ok(bytes) => {
-                    let installer = std::env::temp_dir().join("vc_redist.x64.exe");
-                    if let Err(e) = std::fs::write(&installer, bytes) {
-                        send(&tx, Msg::Failed(format!("{}: {e}", installer.display())));
-                    } else {
-                        send(&tx, Msg::Log("running vc_redist.x64.exe /install /passive".into()));
-                        let _ = std::process::Command::new(&installer)
-                            .args(["/install", "/passive", "/norestart"])
-                            .status();
-                        let _ = std::fs::remove_file(&installer);
-                        send(&tx, Msg::Prereq(vc_runtime_present()));
+            let ok = install_vc_runtime(&tx);
+            send(&tx, Msg::Prereq(ok));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Installs whatever is still missing, one thing after another, and says what happened.
+    fn fix_missing(&mut self, ctx: &egui::Context) {
+        let Some(folder) = self.folder() else { return };
+        let mods = mods_dir(&self.path);
+        let want_loader = self.target.loader.is_none();
+        let want_hook = !vicehook_present(&self.path);
+        let want_vc = self.prereq != Some(true) && !vc_runtime_present();
+        if !want_loader && !want_hook && !want_vc {
+            self.status = "Every prerequisite is already in place.".into();
+            return;
+        }
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        self.fix_busy = true;
+        self.prereq_busy = want_vc;
+        self.status = "Installing the missing prerequisites…".into();
+        std::thread::spawn(move || {
+            let mut done: Vec<&str> = Vec::new();
+            let mut problems: Vec<String> = Vec::new();
+            if want_loader {
+                send(&tx, Msg::FixLine("ASI loader: downloading…".into()));
+                match write_asi_loader(&folder) {
+                    Ok(line) => {
+                        send(&tx, Msg::Log(format!("ASI loader: {line}")));
+                        done.push("ASI loader");
                     }
+                    Err(e) => problems.push(format!("ASI loader: {e}")),
                 }
-                Err(e) => send(&tx, Msg::Failed(format!("VC++ runtime: {e}"))),
             }
+            if want_vc {
+                if install_vc_runtime(&tx) {
+                    done.push("Visual C++ runtime");
+                } else {
+                    problems.push("Visual C++ runtime: needs a manual install".into());
+                }
+            }
+            if want_hook {
+                send(&tx, Msg::FixLine("ViceHook: downloading…".into()));
+                match write_vicehook(&mods) {
+                    Ok(line) => {
+                        send(&tx, Msg::Log(format!("ViceHook: {line}")));
+                        done.push("ViceHook");
+                    }
+                    Err(e) => problems.push(format!("ViceHook: {e}")),
+                }
+            }
+            let summary = match (done.is_empty(), problems.is_empty()) {
+                (true, true) => "Every prerequisite is already in place.".to_string(),
+                (false, true) => format!("Installed: {}.", done.join(", ")),
+                (true, false) => format!("Could not install {}.", problems.join("; ")),
+                (false, false) => format!(
+                    "Installed {} — still open: {}.",
+                    done.join(", "),
+                    problems.join("; ")
+                ),
+            };
+            send(&tx, Msg::FixDone(summary));
             ctx.request_repaint();
         });
     }
@@ -1007,31 +1129,16 @@ impl App {
     /// ViceHook is the loader two of the mods below need. It ships as a zip with `bin/ViceHook.dll`
     /// and `bin/ViceMenu.asi`; both go into the launcher's `mods` folder.
     fn install_vicehook(&mut self, ctx: &egui::Context) {
-        let Some(_folder) = self.folder() else { return };
+        if self.folder().is_none() {
+            return;
+        }
         let mods = mods_dir(&self.path);
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         self.job = Some("Installing ViceHook".into());
         self.status = "Fetching ViceHook from GitHub…".into();
         std::thread::spawn(move || {
-            let result = (|| -> Result<String, String> {
-                let release = fetch_asset(VICEHOOK_REPO, VICEHOOK_PREFIX, VICEHOOK_SUFFIX)?;
-                let bytes = http_download(&release.url)?;
-                let dll = file_from_zip(&bytes, "ViceHook.dll")?;
-                let menu = file_from_zip(&bytes, "ViceMenu.asi")?;
-                std::fs::create_dir_all(&mods)
-                    .map_err(|e| format!("{}: {e}", mods.display()))?;
-                let target = mods.join("ViceHook.dll");
-                if target.is_file() {
-                    let _ = std::fs::copy(&target, mods.join("ViceHook.dll.bak"));
-                }
-                std::fs::write(&target, dll)
-                    .map_err(|e| format!("{}: {e}", target.display()))?;
-                std::fs::write(mods.join("ViceMenu.asi"), menu)
-                    .map_err(|e| format!("{}: {e}", mods.join("ViceMenu.asi").display()))?;
-                Ok(format!("{} into {}", release.tag, mods.display()))
-            })();
-            match result {
+            match write_vicehook(&mods) {
                 Ok(line) => send(&tx, Msg::Done(format!("ViceHook {line}"))),
                 Err(e) => send(&tx, Msg::Failed(format!("ViceHook: {e}"))),
             }
@@ -1043,8 +1150,11 @@ impl App {
         let Some(entry) = MODS.get(index).copied() else {
             return;
         };
-        let Some(folder) = self.folder() else { return };
+        if self.folder().is_none() {
+            return;
+        }
         let mods = mods_dir(&self.path);
+        let root = launcher_root(&self.path);
 
         self.mods[index].phase = Phase::Working;
         self.mods[index].message = "downloading…".into();
@@ -1067,7 +1177,7 @@ impl App {
                         ))
                     }
                     ModMode::OwnInstaller => {
-                        let dest = folder.join("LeonidaTrainer-mods").join(entry.name);
+                        let dest = root.join("LeonidaTrainer-mods").join(entry.name);
                         let count = unzip_into(&bytes, Take::Everything, &dest)?;
                         if count == 0 {
                             return Err("the archive is empty".to_string());
@@ -1217,12 +1327,6 @@ impl App {
                     self.status = format!("Setup update failed: {error}");
                     self.push_log(format!("setup update failed: {error}"));
                 }
-                Msg::ModArt(index, Ok(bytes)) => {
-                    if let Some(state) = self.art.get_mut(index) {
-                        state.texture = load_tile(ctx, &bytes, &format!("mod-art-{index}"));
-                    }
-                }
-                Msg::ModArt(_index, Err(_)) => {}
                 Msg::ModChecked(index, result) => {
                     if let Some(state) = self.mods.get_mut(index) {
                         match result {
@@ -1238,6 +1342,18 @@ impl App {
                             }
                         }
                     }
+                }
+                Msg::FixLine(line) => {
+                    self.push_log(line.clone());
+                    self.status = line;
+                }
+                Msg::FixDone(summary) => {
+                    self.fix_busy = false;
+                    self.prereq_busy = false;
+                    self.refresh_target();
+                    self.prereq = Some(vc_runtime_present());
+                    self.status = summary.clone();
+                    self.push_log(summary);
                 }
                 Msg::ModsChecked => {
                     for state in &mut self.mods {
@@ -1341,41 +1457,62 @@ fn glass_frame(accent: Option<Color32>, alpha: u8, margin: f32) -> egui::Frame {
         .inner_margin(egui::Margin::same(margin))
 }
 
+/// Registers the brand font as a second family and uses it for headings only, so body text keeps a
+/// font that stays readable at 15 px.
+fn fonts(ctx: &egui::Context) {
+    let mut defs = egui::FontDefinitions::default();
+    defs.font_data
+        .insert("display".to_owned(), egui::FontData::from_static(DISPLAY_FONT));
+    defs.families
+        .entry(FontFamily::Name("display".into()))
+        .or_default()
+        .push("display".to_owned());
+    ctx.set_fonts(defs);
+}
+
+fn display(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("display".into()))
+}
+
 fn style(ctx: &egui::Context) {
     let mut style = (*ctx.style()).clone();
     style.visuals = egui::Visuals::dark();
     style.visuals.panel_fill = Color32::TRANSPARENT;
-    style.visuals.window_fill = Color32::from_rgb(18, 20, 28);
-    style.visuals.faint_bg_color = glass(12);
-    style.visuals.extreme_bg_color = Color32::from_rgba_unmultiplied(0, 0, 0, 90);
-    style.visuals.selection.bg_fill = ACCENT.gamma_multiply(0.45);
+    style.visuals.window_fill = Color32::from_rgb(20, 23, 33);
+    style.visuals.faint_bg_color = Color32::from_rgb(30, 35, 48);
+    style.visuals.extreme_bg_color = Color32::from_rgb(16, 19, 27);
+    style.visuals.selection.bg_fill = ACCENT.gamma_multiply(0.55);
     style.visuals.hyperlink_color = ACCENT;
-    style.visuals.override_text_color = Some(Color32::from_rgb(232, 235, 242));
+    style.visuals.override_text_color = Some(TEXT);
 
-    // glass buttons: translucent fill, hairline border, accent when pointed at
+    // Buttons and fields are solid slate, never translucent white: light text on white glass is what
+    // made the old look unreadable.
     let widgets = &mut style.visuals.widgets;
-    widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, glass(30));
+    widgets.noninteractive.bg_fill = Color32::TRANSPARENT;
+    widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, glass(40));
+    widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, TEXT);
     widgets.noninteractive.rounding = egui::Rounding::same(10.0);
-    for (visual, fill, border) in [
-        (&mut widgets.inactive, glass(16), glass(36)),
-        (&mut widgets.hovered, glass(34), ACCENT.gamma_multiply(0.75)),
-        (&mut widgets.active, ACCENT.gamma_multiply(0.55), ACCENT),
-        (&mut widgets.open, glass(24), glass(44)),
+    for (visual, fill, border, text) in [
+        (&mut widgets.inactive, SLATE, glass(64), TEXT),
+        (&mut widgets.hovered, SLATE_HOVER, ACCENT, Color32::WHITE),
+        (&mut widgets.active, SLATE_ACTIVE, ACCENT, Color32::WHITE),
+        (&mut widgets.open, SLATE_HOVER, glass(80), TEXT),
     ] {
         visual.bg_fill = fill;
         visual.weak_bg_fill = fill;
         visual.bg_stroke = egui::Stroke::new(1.0_f32, border);
+        visual.fg_stroke = egui::Stroke::new(1.0_f32, text);
         visual.rounding = egui::Rounding::same(10.0);
     }
     style.spacing.item_spacing = egui::vec2(8.0, 8.0);
-    style.spacing.button_padding = egui::vec2(14.0, 7.0);
-    style.spacing.interact_size.y = 30.0;
+    style.spacing.button_padding = egui::vec2(15.0, 8.0);
+    style.spacing.interact_size.y = 32.0;
     style.text_styles = [
-        (TextStyle::Heading, FontId::new(21.0, FontFamily::Proportional)),
-        (TextStyle::Body, FontId::new(14.5, FontFamily::Proportional)),
-        (TextStyle::Button, FontId::new(14.0, FontFamily::Proportional)),
-        (TextStyle::Small, FontId::new(12.0, FontFamily::Proportional)),
-        (TextStyle::Monospace, FontId::new(12.5, FontFamily::Monospace)),
+        (TextStyle::Heading, display(20.0)),
+        (TextStyle::Body, FontId::new(15.0, FontFamily::Proportional)),
+        (TextStyle::Button, FontId::new(14.5, FontFamily::Proportional)),
+        (TextStyle::Small, FontId::new(12.5, FontFamily::Proportional)),
+        (TextStyle::Monospace, FontId::new(13.0, FontFamily::Monospace)),
     ]
     .into();
     ctx.set_style(style);
@@ -1386,11 +1523,6 @@ fn load_png(ctx: &egui::Context, bytes: &[u8], name: &str) -> Option<TextureHand
     let size = [image.width() as usize, image.height() as usize];
     let pixels = egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
     Some(ctx.load_texture(name, pixels, TextureOptions::LINEAR))
-}
-
-/// PNG or JPEG magic bytes: enough to reject an error page before it is cached or decoded.
-fn looks_like_image(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
 }
 
 /// Mod thumbnails arrive as wide social cards or square avatars; both are cropped to a 96 px square
@@ -1421,19 +1553,65 @@ fn coloured(dot: bool, text: impl Into<String>, color: Color32, small: bool) -> 
     rich
 }
 
-/// A tall glass button used for the primary actions of a step.
-fn glass_button(ui: &mut egui::Ui, label: &str, accent: Option<Color32>, enabled: bool) -> bool {
-    let mut button = egui::Button::new(RichText::new(label).size(14.5));
-    if let Some(color) = accent {
-        button = button
-            .fill(color.gamma_multiply(0.35))
-            .stroke(egui::Stroke::new(1.0_f32, color.gamma_multiply(0.85)));
+/// White on a dark fill, near-black on a light one (the amber "update" button): whichever the fill,
+/// the label stays readable.
+fn readable_on(fill: Color32) -> Color32 {
+    let luma = 0.299 * fill.r() as f32 + 0.587 * fill.g() as f32 + 0.114 * fill.b() as f32;
+    if luma > 150.0 {
+        Color32::from_rgb(16, 19, 28)
+    } else {
+        Color32::WHITE
     }
-    ui.add_enabled(
-        enabled,
-        button.min_size(egui::vec2(0.0, 38.0)).rounding(12.0),
-    )
-    .clicked()
+}
+
+/// A tall button used for the actions of a step. The primary variant is a solid accent fill with
+/// white text, the plain one slate with light text, and a disabled one a flat dark slate.
+fn glass_button(ui: &mut egui::Ui, label: &str, accent: Option<Color32>, enabled: bool) -> bool {
+    let mut clicked = false;
+    ui.scope(|ui| {
+        let base = accent.map(|color| if color == ACCENT { PRIMARY } else { color });
+        let widgets = &mut ui.visuals_mut().widgets;
+        if let Some(base) = base {
+            for visual in [&mut widgets.inactive, &mut widgets.open] {
+                visual.bg_fill = base;
+                visual.weak_bg_fill = base;
+                visual.bg_stroke = egui::Stroke::new(1.0_f32, base.gamma_multiply(0.7));
+                visual.fg_stroke = egui::Stroke::new(1.0_f32, readable_on(base));
+            }
+            for visual in [&mut widgets.hovered, &mut widgets.active] {
+                visual.bg_fill = base.gamma_multiply(1.25);
+                visual.weak_bg_fill = base.gamma_multiply(1.25);
+                visual.bg_stroke = egui::Stroke::new(1.0_f32, Color32::WHITE.gamma_multiply(0.6));
+            }
+        }
+        if !enabled {
+            let disabled = Color32::from_rgb(36, 41, 54);
+            for visual in [
+                &mut widgets.inactive,
+                &mut widgets.hovered,
+                &mut widgets.active,
+                &mut widgets.open,
+            ] {
+                visual.bg_fill = disabled;
+                visual.weak_bg_fill = disabled;
+                visual.bg_stroke = egui::Stroke::new(1.0_f32, glass(28));
+            }
+        }
+        let text = match (base, enabled) {
+            (Some(fill), true) => readable_on(fill),
+            (None, true) => TEXT,
+            (_, false) => DIM,
+        };
+        clicked = ui
+            .add_enabled(
+                enabled,
+                egui::Button::new(RichText::new(label).size(14.5).color(text))
+                    .min_size(egui::vec2(0.0, 38.0))
+                    .rounding(12.0),
+            )
+            .clicked();
+    });
+    clicked
 }
 
 impl App {
@@ -1470,7 +1648,7 @@ impl App {
                 ui.label(
                     RichText::new(format!("setup v{VERSION}"))
                         .small()
-                        .color(Color32::from_rgb(163, 170, 186)),
+                        .color(DIM),
                 );
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1516,7 +1694,7 @@ impl App {
                     } else if passed {
                         OK
                     } else {
-                        Color32::from_rgb(150, 156, 170)
+                        DIM
                     };
                     let text = format!("{}  {}", step.index() + 1, step.label());
                     let mut button = egui::Button::new(RichText::new(text).color(color));
@@ -1545,7 +1723,7 @@ impl App {
                 "Pick the folder that holds the game exe and its .asi loader. The trainer and any \
                  mod you install go there; nothing else on your PC is touched.",
             )
-            .color(Color32::from_rgb(178, 185, 200)),
+            .color(BODY),
         );
         ui.add_space(6.0);
 
@@ -1581,26 +1759,16 @@ impl App {
                     ui.label(coloured(false, "That folder does not exist.", ERR, false));
                 }
                 (true, Some(name)) => {
-                    ui.label(coloured(
-                        true,
-                        format!("ASI loader ready: {name}"),
-                        OK,
-                        false,
-                    ));
+                    ui.label(coloured(true, format!("ASI loader ready: {name}"), OK, false));
                 }
                 (true, None) => {
-                    ui.label(coloured(
-                        true,
-                        "No ASI loader in this folder yet",
-                        WARN,
-                        false,
-                    ));
+                    ui.label(coloured(true, "No ASI loader in this folder yet", WARN, false));
                 }
             }
         });
 
         ui.add_space(10.0);
-        ui.label(RichText::new("What this PC has").small().color(Color32::from_rgb(150, 156, 170)));
+        ui.label(RichText::new("What this PC has").small().color(DIM));
         glass_frame(None, 12, 14.0).show(ui, |ui| {
             egui::Grid::new("checks")
                 .num_columns(3)
@@ -1638,12 +1806,8 @@ impl App {
                         None => {
                             ui.label(coloured(
                                 false,
-                                if self.prereq_busy {
-                                    "installing…"
-                                } else {
-                                    "unknown"
-                                },
-                                Color32::from_rgb(150, 156, 170),
+                                if self.prereq_busy { "installing…" } else { "unknown" },
+                                DIM,
                                 false,
                             ));
                         }
@@ -1663,7 +1827,7 @@ impl App {
                     if vicehook_present(&self.path) {
                         ui.label(coloured(true, "found", OK, false));
                     } else {
-                        ui.label(coloured(false, "not found", Color32::from_rgb(150, 156, 170), false));
+                        ui.label(coloured(false, "not found", DIM, false));
                     }
                     if !vicehook_present(&self.path) {
                         if glass_button(ui, "Install ViceHook", None, self.target.exists) {
@@ -1675,18 +1839,64 @@ impl App {
                     }
                     ui.end_row();
                 });
+
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let (ready, total) = self.prereq_ready();
+                let missing = self.target.exists && ready < total && !self.fix_busy;
+                if glass_button(ui, "Install what is missing", Some(ACCENT), missing) {
+                    let ctx = ui.ctx().clone();
+                    self.fix_missing(&ctx);
+                }
+                if self.fix_busy {
+                    ui.add(egui::Spinner::new().size(16.0));
+                    ui.label(RichText::new("working…").small().color(DIM));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(format!("{ready} of {total} ready"))
+                            .small()
+                            .color(if ready == total { OK } else { DIM }),
+                    );
+                });
+            });
+            if !self.target.exists {
+                ui.label(
+                    RichText::new("Pick the launcher folder above first.")
+                        .small()
+                        .color(DIM),
+                );
+            }
         });
 
         if self.target.exists && self.target.exes == 0 {
             ui.add_space(6.0);
-            ui.label(
-                coloured(
-                    false,
-                    "There is no .exe in this folder — is it really the launcher?",
-                    WARN,
-                    true,
-                ),
-            );
+            match self.target.child.clone() {
+                Some(child) => {
+                    ui.horizontal(|ui| {
+                        ui.label(coloured(
+                            false,
+                            format!("The game exe looks like it is in \"{child}\""),
+                            WARN,
+                            true,
+                        ));
+                        if ui.button(format!("Use {child}")).clicked() {
+                            let joined = Path::new(self.path.trim()).join(&child);
+                            self.path = joined.display().to_string();
+                            self.refresh_target();
+                            remember_folder(&self.path);
+                        }
+                    });
+                }
+                None => {
+                    ui.label(coloured(
+                        false,
+                        "No .exe in this folder — pick the folder that holds the launcher exe.",
+                        WARN,
+                        true,
+                    ));
+                }
+            }
         }
     }
 
@@ -1696,7 +1906,7 @@ impl App {
         ui.label(RichText::new("Install the trainer").heading());
         ui.label(
             RichText::new("Two ways to get LeonidaTrainer.asi into the folder you picked.")
-                .color(Color32::from_rgb(178, 185, 200)),
+                .color(BODY),
         );
         ui.add_space(6.0);
 
@@ -1715,14 +1925,14 @@ impl App {
                     ui.label(
                         RichText::new(format!("trainer v{} inside this setup", PAYLOAD_VERSION.trim()))
                             .small()
-                            .color(Color32::from_rgb(163, 170, 186)),
+                            .color(DIM),
                     );
                     ui.add_space(4.0);
                     ui.label(
                         RichText::new(
                             "No internet needed and it works with whatever launcher version you run.",
                         )
-                        .color(Color32::from_rgb(178, 185, 200)),
+                        .color(BODY),
                     );
                     ui.add_space(8.0);
                     offline = glass_button(
@@ -1746,14 +1956,14 @@ impl App {
                     ui.label(
                         RichText::new(latest.unwrap_or_else(|| "newest GitHub release".into()))
                             .small()
-                            .color(Color32::from_rgb(163, 170, 186)),
+                            .color(DIM),
                     );
                     ui.add_space(4.0);
                     ui.label(
                         RichText::new(
                             "Downloads the newest release zip from GitHub and unpacks the .asi for you.",
                         )
-                        .color(Color32::from_rgb(178, 185, 200)),
+                        .color(BODY),
                     );
                     ui.add_space(8.0);
                     let label = match (&self.release, self.release_busy) {
@@ -1808,7 +2018,7 @@ impl App {
                     ui.label(coloured(
                         false,
                         "LeonidaTrainer.asi is not in this folder yet",
-                        Color32::from_rgb(163, 170, 186),
+                        DIM,
                         false,
                     ));
                 }
@@ -1829,7 +2039,6 @@ impl App {
                 {
                     let ctx = ui.ctx().clone();
                     self.retry_mods(&ctx);
-                    self.fetch_art(&ctx);
                 }
             });
         });
@@ -1838,7 +2047,7 @@ impl App {
                 "Optional. Each one is downloaded from its author's own GitHub release into the \
                  launcher's mods folder.",
             )
-            .color(Color32::from_rgb(178, 185, 200)),
+            .color(BODY),
         );
         ui.add_space(6.0);
 
@@ -1855,10 +2064,10 @@ impl App {
                 && !blocked
                 && phase != Phase::Working;
             let (state_text, color) = match phase {
-                Phase::Idle => ("not checked yet".to_string(), Color32::from_rgb(150, 156, 170)),
+                Phase::Idle => ("not checked yet".to_string(), DIM),
                 Phase::Checking => (
                     "checking GitHub…".to_string(),
-                    Color32::from_rgb(150, 156, 170),
+                    DIM,
                 ),
                 Phase::Ready => (
                     format!(
@@ -1887,7 +2096,7 @@ impl App {
             } else {
                 format!("{} · {}", state.version, mb(state.size))
             };
-            let texture = self.art[index].texture.clone();
+            let texture = self.art.get(index).and_then(|slot| slot.clone());
 
             glass_frame(None, 12, 12.0).show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -1903,13 +2112,13 @@ impl App {
                             ui.label(
                                 RichText::new(format!("by {}", entry.author))
                                     .small()
-                                    .color(Color32::from_rgb(150, 156, 170)),
+                                    .color(DIM),
                             );
                             if !version.is_empty() {
                                 ui.label(
                                     RichText::new(version.clone())
                                         .small()
-                                        .color(Color32::from_rgb(163, 170, 186)),
+                                        .color(DIM),
                                 );
                             }
                         });
@@ -1949,7 +2158,7 @@ impl App {
             ui.label(
                 RichText::new(format!("Installs into {}", mods.display()))
                     .small()
-                    .color(Color32::from_rgb(140, 147, 160)),
+                    .color(DIM),
             );
         }
 
@@ -1982,12 +2191,12 @@ impl App {
                 }
                 _ => "The trainer is not installed yet — go back to step 2.".to_string(),
             })
-            .color(Color32::from_rgb(178, 185, 200)),
+            .color(BODY),
         );
         if installed_mods > 0 {
             ui.label(
                 RichText::new(format!("{installed_mods} community mod(s) installed."))
-                    .color(Color32::from_rgb(178, 185, 200)),
+                    .color(BODY),
             );
         }
 
@@ -1998,7 +2207,7 @@ impl App {
             ui.label(
                 RichText::new("Settings: %LOCALAPPDATA%\\Leonida Trainer\\LeonidaTrainer.ini")
                     .small()
-                    .color(Color32::from_rgb(163, 170, 186)),
+                    .color(DIM),
             );
         });
 
@@ -2071,7 +2280,7 @@ impl App {
                     ui.label(
                         RichText::new("choose a folder to continue")
                             .small()
-                            .color(Color32::from_rgb(150, 156, 170)),
+                            .color(DIM),
                     );
                 }
             });
@@ -2128,12 +2337,12 @@ fn paint_tile(
     accent: Color32,
     texture: Option<&TextureHandle>,
 ) {
-    painter.rect_filled(rect, 10.0, accent.gamma_multiply(0.32));
+    painter.rect_filled(rect, 12.0, accent.gamma_multiply(0.30));
     match texture {
         Some(texture) => {
             painter.image(
                 texture.id(),
-                rect,
+                rect.shrink(3.0),
                 Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                 Color32::WHITE,
             );
@@ -2144,11 +2353,11 @@ fn paint_tile(
                 Align2::CENTER_CENTER,
                 initials(name),
                 FontId::proportional(17.0),
-                Color32::from_rgb(238, 242, 250),
+                TEXT,
             );
         }
     }
-    painter.rect_stroke(rect, 10.0, egui::Stroke::new(1.0_f32, glass(70)));
+    painter.rect_stroke(rect, 12.0, egui::Stroke::new(1.0_f32, accent.gamma_multiply(0.55)));
 }
 
 /// Reads the version the setup wrote next to the trainer.
@@ -2162,6 +2371,16 @@ fn installed_version(path: &str) -> Option<String> {
 }
 
 impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        let base = Color32::from_rgb(12, 14, 20);
+        [
+            base.r() as f32 / 255.0,
+            base.g() as f32 / 255.0,
+            base.b() as f32 / 255.0,
+            1.0,
+        ]
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain(ctx);
         paint_background(ctx);
