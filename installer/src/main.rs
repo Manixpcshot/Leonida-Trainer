@@ -1245,8 +1245,8 @@ fn glass(alpha: u8) -> Color32 {
 /// Translucent panel with a bright hairline: the "glass" every section sits in.
 fn glass_frame(accent: Option<Color32>, alpha: u8, margin: f32) -> egui::Frame {
     let stroke = match accent {
-        Some(color) => egui::Stroke::new(1.0, color.gamma_multiply(0.55)),
-        None => egui::Stroke::new(1.0, glass(34)),
+        Some(color) => egui::Stroke::new(1.0_f32, color.gamma_multiply(0.55)),
+        None => egui::Stroke::new(1.0_f32, glass(34)),
     };
     egui::Frame::none()
         .fill(Color32::from_rgba_unmultiplied(255, 255, 255, alpha))
@@ -1268,7 +1268,7 @@ fn style(ctx: &egui::Context) {
 
     // glass buttons: translucent fill, hairline border, accent when pointed at
     let widgets = &mut style.visuals.widgets;
-    widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, glass(30));
+    widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, glass(30));
     widgets.noninteractive.rounding = egui::Rounding::same(10.0);
     for (visual, fill, border) in [
         (&mut widgets.inactive, glass(16), glass(36)),
@@ -1278,7 +1278,7 @@ fn style(ctx: &egui::Context) {
     ] {
         visual.bg_fill = fill;
         visual.weak_bg_fill = fill;
-        visual.bg_stroke = egui::Stroke::new(1.0, border);
+        visual.bg_stroke = egui::Stroke::new(1.0_f32, border);
         visual.rounding = egui::Rounding::same(10.0);
     }
     style.spacing.item_spacing = egui::vec2(8.0, 8.0);
@@ -1326,7 +1326,7 @@ fn glass_button(ui: &mut egui::Ui, label: &str, accent: Option<Color32>, enabled
     if let Some(color) = accent {
         button = button
             .fill(color.gamma_multiply(0.35))
-            .stroke(egui::Stroke::new(1.0, color.gamma_multiply(0.85)));
+            .stroke(egui::Stroke::new(1.0_f32, color.gamma_multiply(0.85)));
     }
     ui.add_enabled(
         enabled,
@@ -1422,7 +1422,7 @@ impl App {
                     if active {
                         button = button
                             .fill(ACCENT.gamma_multiply(0.28))
-                            .stroke(egui::Stroke::new(1.0, ACCENT.gamma_multiply(0.8)));
+                            .stroke(egui::Stroke::new(1.0_f32, ACCENT.gamma_multiply(0.8)));
                     }
                     if ui.add_enabled(reachable, button).clicked() && !active {
                         jump = Some(*step);
@@ -2043,7 +2043,6 @@ fn main() -> eframe::Result {
         "Leonida Trainer setup",
         eframe::NativeOptions {
             viewport,
-            transparent: false,
             ..Default::default()
         },
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
