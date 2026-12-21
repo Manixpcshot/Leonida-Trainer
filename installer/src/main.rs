@@ -1388,7 +1388,7 @@ fn load_png(ctx: &egui::Context, bytes: &[u8], name: &str) -> Option<TextureHand
     Some(ctx.load_texture(name, pixels, TextureOptions::LINEAR))
 }
 
-/// PNG, JPEG or GIF magic bytes: enough to reject an error page before it is cached or decoded.
+/// PNG or JPEG magic bytes: enough to reject an error page before it is cached or decoded.
 fn looks_like_image(bytes: &[u8]) -> bool {
     bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
 }
