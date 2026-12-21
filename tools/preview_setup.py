@@ -25,27 +25,29 @@ OUT = ROOT / "docs" / "images"
 REGULAR = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+DISPLAY = str(ROOT / "tools" / "fonts" / "Audiowide.ttf")   # the brand font main.rs uses for headings
 
 SS = 2  # render at 2x, shrink at the end
 
 W, H = 940, 640
 TOP_GRADIENT = (28, 33, 51)
 BOTTOM_GRADIENT = (11, 12, 17)
-ACCENT = (88, 150, 255)
+ACCENT = (96, 156, 255)
+PRIMARY = (46, 98, 222)
 TEAL = (120, 220, 200)
-OK = (94, 201, 130)
-WARN = (226, 176, 74)
-ERR = (232, 106, 116)
-TEXT = (232, 235, 242)
-BODY = (178, 185, 200)
-MUTED = (150, 156, 170)
-SMALL_DIM = (163, 170, 186)
+OK = (104, 214, 142)
+WARN = (238, 186, 88)
+ERR = (240, 118, 128)
+TEXT = (240, 243, 250)
+BODY = (190, 197, 212)
+MUTED = (164, 172, 188)
+SLATE = (40, 47, 67)
 
 PAGE = (20.0, 134.0, 920.0, 566.0)   # central panel inner rect
 STEP_BAR = (20.0, 82.0, 920.0, 126.0)
 
 SIZES = {
-    "heading": (21.0, True),
+    "heading": (20.0, True),
     "strong": (15.5, True),
     "body": (14.5, False),
     "button": (14.0, False),
@@ -61,7 +63,10 @@ _fonts: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
 def font(kind: str, size: float | None = None) -> ImageFont.FreeTypeFont:
     size = size if size is not None else SIZES[kind][0]
     bold = SIZES[kind][1]
-    path = BOLD if bold else (MONO if kind == "mono" else REGULAR)
+    if kind == "heading":
+        path = DISPLAY
+    else:
+        path = BOLD if bold else (MONO if kind == "mono" else REGULAR)
     key = (path, max(1, int(round(size * SS))))
     if key not in _fonts:
         _fonts[key] = ImageFont.truetype(path, key[1])
@@ -145,6 +150,20 @@ class Sheet:
         )
         self._flush(layer)
 
+    def tile(self, box, slug, accent) -> None:
+        """The rounded mod tile: the bundled picture inset 3 px inside a tinted, outlined square."""
+        art = ROOT / "assets" / "mods" / f"{slug}.png"
+        layer, d = self._layer()
+        scaled = [v * SS for v in box]
+        d.rounded_rectangle(scaled, radius=12 * SS, fill=(*[int(c * 0.30) for c in accent], 255))
+        d.rounded_rectangle(scaled, radius=12 * SS, outline=(*accent, 140), width=SS)
+        self._flush(layer)
+        if art.is_file():
+            picture = Image.open(art).convert("RGB").resize(
+                (int((box[2] - box[0] - 6) * SS), int((box[3] - box[1] - 6) * SS)), Image.LANCZOS
+            )
+            self.img.paste(picture, (int((box[0] + 3) * SS), int((box[1] + 3) * SS)))
+
     def text(self, label, x, y, kind, color, name=None, right=False, center=False) -> float:
         size = SIZES[kind][0]
         width = text_w(label, kind)
@@ -199,19 +218,25 @@ class Page:
         self.y += SPACING
 
 
-def glass_button(sheet: Sheet, x: float, y: float, label: str, accent=None, height=30.0,
-                 kind="button"):
-    width = text_w(label, kind) + 28
+def glass_button(sheet: Sheet, x: float, y: float, label: str, accent=None, height=34.0,
+                 kind="button", enabled=True):
+    width = text_w(label, kind) + 30
+    layer, d = sheet._layer()
+    box = (x * SS, y * SS, (x + width) * SS, (y + height) * SS)
     if accent:
-        layer, d = sheet._layer()
-        box = (x * SS, y * SS, (x + width) * SS, (y + height) * SS)
-        d.rounded_rectangle(box, radius=10 * SS, fill=(*accent, 78))
-        d.rounded_rectangle(box, radius=10 * SS, outline=(*accent, 235), width=SS)
-        sheet._flush(layer)
+        base = PRIMARY if accent == ACCENT else accent
+        fill = (*base, 255) if enabled else (36, 41, 54, 255)
+        outline = (255, 255, 255, 150) if enabled else (255, 255, 255, 28)
     else:
-        sheet.glass((x, y, x + width, y + height), radius=10, alpha=16, border=36, shadow=False)
-    sheet.text(label, x + 14, y + (height - SIZES[kind][0]) / 2 - 1, kind,
-               TEXT if accent else (226, 230, 238), name=label)
+        fill = (*SLATE, 255) if enabled else (36, 41, 54, 255)
+        outline = (255, 255, 255, 64) if enabled else (255, 255, 255, 28)
+    d.rounded_rectangle(box, radius=11 * SS, fill=fill)
+    d.rounded_rectangle(box, radius=11 * SS, outline=outline, width=SS)
+    sheet._flush(layer)
+    ink = TEXT if enabled else MUTED
+    if accent and enabled:
+        ink = (16, 19, 28) if sum(base) > 450 else (255, 255, 255)
+    sheet.text(label, x + 15, y + (height - SIZES[kind][0]) / 2 - 2, kind, ink, name=label)
     return width
 
 
@@ -221,7 +246,7 @@ def glass_button(sheet: Sheet, x: float, y: float, label: str, accent=None, heig
 def top_bar(sheet: Sheet, step: int) -> None:
     sheet.logo((20, 14, 54, 48))
     sheet.text("Leonida Trainer", 62, 12, "heading", TEXT, name="title")
-    sheet.text("setup v1.2.2", 62, 41, "small", SMALL_DIM, name="setup version")
+    sheet.text("setup v1.2.4", 62, 41, "small", MUTED, name="setup version")
     x = 920.0
     for label, accent in (("Update setup to v1.2.2", WARN), ("GitHub", None), ("Log", None)):
         width = text_w(label, "button") + 28
@@ -295,7 +320,7 @@ def page_folder(sheet: Sheet) -> None:
         ("Visual C++ runtime", "ready", OK, None),
         ("ViceHook", "not found", MUTED, "Install ViceHook"),
     ]
-    height = 24 + len(rows) * 30
+    height = 24 + len(rows) * 30 + 44
     box = (PAGE[0], p.y, PAGE[2], p.y + height)
     sheet.glass(box, radius=14, alpha=12)
     y = box[1] + 10
@@ -305,8 +330,15 @@ def page_folder(sheet: Sheet) -> None:
         if action:
             glass_button(sheet, box[2] - 16 - (text_w(action, "button") + 28), y - 4, action)
         y += 30
+    # footer of the panel: the one-click "install what is missing" run and its progress
+    label = "Install what is missing"
+    width = glass_button(sheet, box[0] + 16, y + 4, label, accent=ACCENT, height=34.0)
+    sheet.text("2 of 3 ready", box[2] - 16, y + 8, "small", MUTED, right=True,
+               name="prereq count")
     p.y = box[3] + 12
-    sheet.text("Status: no folder problems found.", PAGE[0], p.y, "small", MUTED)
+    del width
+    sheet.text("ViceHook is optional until you install a mod that needs it.", PAGE[0], p.y, "small",
+               MUTED, name="prereq note")
 
 
 def page_trainer(sheet: Sheet) -> None:
@@ -337,7 +369,7 @@ def page_trainer(sheet: Sheet) -> None:
         box = (x0, p.y, x0 + card_w, p.y + card_h)
         sheet.glass(box, radius=14, alpha=16, accent=accent)
         sheet.text(title, x0 + 16, box[1] + 16, "strong", TEXT, name=f"{title} title")
-        sheet.text(sub, x0 + 16, box[1] + 42, "small", SMALL_DIM, name=f"{title} sub")
+        sheet.text(sub, x0 + 16, box[1] + 42, "small", MUTED, name=f"{title} sub")
         y = box[1] + 66
         for line in wrap(blurb, "body", card_w - 32):
             sheet.text(line, x0 + 16, y, "body", BODY)
@@ -364,28 +396,28 @@ def page_mods(sheet: Sheet) -> None:
     p.space(2)
 
     mods = [
-        ("GrandTheftMenu", "by APOTHEKKER", "v0.9.0 · 33 MB", "ready · F5 opens it", OK, "GT", ACCENT),
+        ("GrandTheftMenu", "by APOTHEKKER", "v0.9.0 · 33 MB", "ready · F5 opens it", OK,
+         "grandtheftmenu", ACCENT),
         ("Leonida Map Tracker", "by Dimouch-Mod", "v1.34 · 4 MB",
-         "ready · N opens it · needs ViceHook", OK, "LM", TEAL),
+         "ready · N opens it · needs ViceHook", OK, "leonida-map-tracker", TEAL),
         ("Real Car Logos", "by robin00795", "v1.7 · 304 MB", "ready · runs its own installer", OK,
-         "RC", (198, 140, 255)),
-        ("Persistent Bodyguard", "by affifuddin-hazam", "v1.1.2 · 2 MB", "installed", OK, "PB",
-         WARN),
+         "real-car-logos", (176, 140, 255)),
+        ("Persistent Bodyguard", "by affifuddin-hazam", "v1.1.2 · 2 MB", "installed", OK,
+         "persistent-bodyguard", WARN),
     ]
-    for name, author, version, state_text, color, letters, accent in mods:
+    for name, author, version, state_text, color, slug, accent in mods:
         box = (PAGE[0], p.y, PAGE[2], p.y + 76)
         sheet.glass(box, radius=12, alpha=12)
         tile = (box[0] + 12, box[1] + 12, box[0] + 64, box[1] + 64)
-        sheet.glass(tile, radius=10, alpha=90, accent=accent)
-        sheet.text(letters, (tile[0] + tile[2]) / 2, tile[1] + 16, "strong", TEXT, center=True)
+        sheet.tile(tile, slug, accent)
         sheet.text(name, box[0] + 76, box[1] + 12, "strong", TEXT, name=name)
         sheet.text(author, box[0] + 76 + text_w(name, "strong") + 10, box[1] + 15, "small", MUTED,
                    name=f"author {name}")
         sheet.text(version, box[0] + 76 + text_w(name, "strong") + text_w(author, "small") + 22,
-                   box[1] + 15, "small", SMALL_DIM, name=f"version {name}")
+                   box[1] + 15, "small", MUTED, name=f"version {name}")
         sheet.text(state_text, box[0] + 76, box[1] + 40, "small", color, name=f"state {name}")
         action = "Reinstall" if state_text == "installed" else "Install"
-        width = text_w(action, "button") + 28
+        width = text_w(action, "button") + 30
         glass_button(sheet, box[2] - 12 - width, box[1] + 21, action)
         p.y = box[3] + 6
 
@@ -406,7 +438,7 @@ def page_done(sheet: Sheet) -> None:
     sheet.text("Start the game through Vodka, then press F7 to open the trainer.",
                box[0] + 16, box[1] + 38, "body", BODY, name="in game line")
     sheet.text("Settings: %LOCALAPPDATA%\\Leonida Trainer\\LeonidaTrainer.ini",
-               box[0] + 16, box[1] + 62, "small", SMALL_DIM, name="settings line")
+               box[0] + 16, box[1] + 62, "small", MUTED, name="settings line")
     p.y = box[3] + 16
 
     x = PAGE[0]

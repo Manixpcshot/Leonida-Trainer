@@ -3,6 +3,38 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.2.4] - 2026-12-20
+
+Readability, own pictures for the mods, and prerequisite installs that work on the first click.
+
+### Changed
+- **New palette.** Buttons are solid slate with light text, primary actions are a solid blue with
+  white text, the amber "update setup" button gets near-black text. Nothing is white-on-white any
+  more; body text is a step brighter and a step larger (15 px).
+- **Brand font for headings** (Audiowide, the same one the banner uses), body text stays on a
+  readable UI font.
+- **Solid window background.** The window clears to a dark colour instead of leaving the frame for
+  the gradient alone, which could show up white on some drivers/themes.
+- **The mods have their own pictures now**, drawn for this project and bundled in the setup
+  (`assets/mods/`), so the mods step looks the same with no internet. The GitHub lookup stays for
+  the version and size only.
+
+### Added
+- **"Install what is missing"** on step 1: installs the ASI loader, the Visual C++ runtime and
+  ViceHook in one run, with a progress line and a summary of what happened.
+- A "2 of 3 ready" count next to it.
+- If the picked folder has no `.exe` but one subfolder does (`bin\`, or a launcher folder), the
+  setup points at it and offers a "Use …" button instead of just warning.
+
+### Fixed
+- **First-click prerequisite failures.** Every install now re-reads the folder from disk before it
+  starts, so a stale folder state can no longer make the first click do nothing and the second one
+  work.
+- The Visual C++ runtime used to be reported as missing right after it was installed (its files
+  register while the installer closes). The check now waits for them, up to 20 s.
+- A failed write now says it needs administrator rights instead of only printing the path.
+- Pressing "Install ViceHook" with no folder polled nothing and said nothing; it now explains.
+
 ## [1.2.3] - 2026-12-20
 
 Mod pictures, a tidier mods page and another bug pass.
