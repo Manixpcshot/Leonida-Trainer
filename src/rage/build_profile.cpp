@@ -66,6 +66,29 @@ bool ParseU32(std::string_view text, uint32_t& out) {
     return true;
 }
 
+// A prologue byte is written as two hex digits ("EC"), never as a decimal number.
+bool ParseHexByte(std::string_view pair, uint8_t& out) {
+    if (pair.size() != 2u) {
+        return false;
+    }
+    uint32_t value = 0u;
+    for (const char c : pair) {
+        uint32_t digit = 0u;
+        if (c >= '0' && c <= '9') {
+            digit = static_cast<uint32_t>(c - '0');
+        } else if (c >= 'a' && c <= 'f') {
+            digit = static_cast<uint32_t>(c - 'a') + 10u;
+        } else if (c >= 'A' && c <= 'F') {
+            digit = static_cast<uint32_t>(c - 'A') + 10u;
+        } else {
+            return false;
+        }
+        value = (value << 4) | digit;
+    }
+    out = static_cast<uint8_t>(value);
+    return true;
+}
+
 bool ParsePrologue(std::string_view text, std::vector<uint8_t>& out, std::string& error) {
     out.clear();
     const std::string_view t = Trim(text);
@@ -85,12 +108,12 @@ bool ParsePrologue(std::string_view text, std::vector<uint8_t>& out, std::string
             return false;
         }
         const std::string_view pair = t.substr(i, 2u);
-        uint32_t byte = 0u;
-        if (!ParseU32(pair, byte) || byte > 0xFFu) {
+        uint8_t byte = 0u;
+        if (!ParseHexByte(pair, byte)) {
             error = "prologue has a byte that is not hexadecimal: '" + std::string(pair) + "'";
             return false;
         }
-        out.push_back(static_cast<uint8_t>(byte));
+        out.push_back(byte);
         i += 2u;
     }
     if (out.empty()) {

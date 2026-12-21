@@ -9,7 +9,7 @@
 //
 // File format (key = value, `#` or `;` starts a comment):
 //
-//     name = GTA VI 1.0.2.1
+//     name = Leonida 1.0.2.1
 //     image_size = 184995840
 //     coff_timestamp = 0x6AF783D4
 //     script_tick_rva = 0x03DE2550
