@@ -3,6 +3,41 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.3.0] - 2026-12-20
+
+Build profiles, a probe report, and a launcher that is named out loud.
+
+The trainer used to be welded to one game build and one launcher. A build is now described by data,
+a build it does not know writes a report that says why, and both the trainer and the setup say which
+launcher they found.
+
+### Added
+- **Build profiles.** `profiles\*.profile` (next to `LeonidaTrainer.asi`, or in
+  `%LOCALAPPDATA%\Leonida Trainer\profiles`) describe a game build: `image_size`, `coff_timestamp`,
+  `script_tick_rva`, an optional `prologue`, and `engine_routines`. The trainer attaches to whichever
+  profile matches the running image, so a new build is a text file, not a new release. The validated
+  build ships as the built-in profile.
+- **Probe report.** `probe.txt` in the data folder lists the runtime, the launcher, the profile that
+  matched, every profile that failed to parse and why, every game-sized image in the process (size +
+  timestamp) and a ready-to-fill profile template. The trainer writes it by itself when attaching
+  fails and from **Settings → Write Probe Report**; the setup has a **Probe report** button.
+- **Launcher detection.** VISE, Vodka, MiniXS, Larp or a plain ASI loader, detected from the loaded
+  modules and the game folder — shown in Settings (**Launcher**), kept in the probe report, and shown
+  on step 1 of the setup.
+- Settings shows **Game Build** and **Engine Routines** rows.
+
+### Changed
+- Attaching goes through the matched profile instead of compiled-in constants, including the script
+  hook's prologue and patch length (which is what makes other builds possible at all).
+- The engine routines in `game_memory.cpp` (spawner, weapons, cash, paint) refuse to run unless the
+  matched profile says `engine_routines = 1`. On any other build the offsets would be executable but
+  wrong, so they are off instead of guessing.
+- `RuntimeStatus` carries the profile name and whether engine routines are allowed.
+
+### Tests
+- The profile parser (keys, hex, comments, prologue, every rejection reason), the file-format
+  round trip, profile matching, and launcher detection across all five families.
+
 ## [1.2.5] - 2026-12-20
 
 Typography: the setup now uses Inter for every word it prints.

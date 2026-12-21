@@ -445,6 +445,42 @@ fn mods_dir(path: &str) -> PathBuf {
     launcher_root(path).join("mods")
 }
 
+/// Which launcher owns this folder, judged from what is in it. The trainer answers the same question
+/// at runtime (src/launcher.cpp); both agree on the same names.
+fn launcher_family(path: &str) -> (&'static str, &'static str) {
+    let root = launcher_root(path);
+    let entries: Vec<String> = std::fs::read_dir(&root)
+        .map(|dir| {
+            dir.flatten()
+                .map(|entry| entry.file_name().to_string_lossy().to_ascii_lowercase())
+                .collect()
+        })
+        .unwrap_or_default();
+    let any = |needle: &str| entries.iter().any(|name| name.contains(needle));
+
+    if any("vise_core") || any("visehook") || root.join("mods").join("VISE").is_dir() {
+        return ("VISE", "VISE drives the trainer itself; mods still go in mods\\");
+    }
+    if any("vodka") {
+        return ("Vodka", "the mods folder sits next to the launcher exe");
+    }
+    if any("minixs") {
+        return ("MiniXS", "the mods folder sits next to the launcher exe");
+    }
+    if any("larp") {
+        return ("Larp", "the mods folder sits next to bin\\");
+    }
+    if inspect(path).loader.is_some() {
+        return ("Standalone ASI", "any ASI loader works; mods go in mods\\");
+    }
+    ("Unknown launcher", "the setup writes mods\\ next to the game exe")
+}
+
+/// The trainer writes this when a build has no profile, and on demand from its Settings page.
+fn probe_report() -> PathBuf {
+    data_dir().join("probe.txt")
+}
+
 fn vicehook_present(path: &str) -> bool {
     let root = launcher_root(path);
     root.join("mods").join("ViceHook.dll").is_file()
@@ -1868,6 +1904,15 @@ impl App {
                 });
 
             ui.add_space(6.0);
+            if self.target.exists {
+                let (family, note) = launcher_family(&self.path);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Launcher").small().color(DIM));
+                    ui.label(medium(family, 13.5).color(OK));
+                    ui.label(RichText::new(note).small().color(DIM));
+                });
+            }
+            ui.add_space(4.0);
             ui.horizontal(|ui| {
                 let (ready, total) = self.prereq_ready();
                 let missing = self.target.exists && ready < total && !self.fix_busy;
@@ -2257,6 +2302,11 @@ impl App {
                     let _ = std::fs::create_dir_all(&mods);
                     reveal(&mods);
                 }
+            }
+            let report = probe_report();
+            let has_report = report.is_file();
+            if glass_button(ui, "Probe report", None, has_report) {
+                reveal(&report);
             }
         });
     }

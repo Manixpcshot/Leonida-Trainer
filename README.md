@@ -28,6 +28,32 @@
 
 Mouse, keyboard and XInput controllers are all supported.
 
+## Other game builds
+
+The trainer attaches to a **build profile**: a small text file with the image size, COFF timestamp,
+the script-tick RVA and its prologue. One is built in (the validated build); drop more into
+`profiles\` next to `LeonidaTrainer.asi`, or into `%LOCALAPPDATA%\Leonida Trainer\profiles\`:
+
+```ini
+name = My build
+image_size = 184995840
+coff_timestamp = 0x6AF783D4
+script_tick_rva = 0x03DE2550
+prologue = 41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC D8 04 00 00
+engine_routines = 0
+```
+
+When nothing matches, the overlay still opens, says which build it sees, and writes
+`%LOCALAPPDATA%\Leonida Trainer\probe.txt`: runtime, launcher (Vodka / MiniXS / Larp / VISE / ASI),
+every game-sized image in the process with size and timestamp, every profile that failed to parse
+with the reason, and a profile template for the running build. Send that file to the project and a
+profile can be completed for your build. The same file is one click away in **Settings → Write Probe
+Report**, and in the setup on the last step.
+
+`engine_routines = 1` is only for builds where the engine offsets in `game_memory.cpp` were verified;
+without it the spawner, weapons, cash and paint presets stay off while everything native keeps
+working.
+
 ## Design
 
 - Synthwave overlay drawn in-engine with Dear ImGui: neon sunset header with palm silhouettes and a city skyline, magenta/cyan rows, monospace footer with the build string.
@@ -42,6 +68,9 @@ Leonida Trainer picks its runtime at startup. **Settings & Bindings** shows whic
 | Runtime | When | How game actions run |
 |---|---|---|
 | `VISE` | VISE loads `LeonidaTrainer.asi` and calls its `vise_plugin_init` export | Script ticks and natives come from the VISE host |
+| `Vodka` | Vodka launcher folder (exe + ASI loader) | Standalone runtime, `mods\` next to the launcher exe |
+| `MiniXS` | Same layout as Vodka | Standalone runtime |
+| `Larp` family | Exe inside `bin\` | Standalone runtime, `mods\` next to `bin\` |
 | `Standalone ASI` | Any other loader, or a VISE host without natives / ticks | Leonida Trainer scans for natives and installs its own script-thread hook, chained so it coexists with VISE and other overlays |
 
 Leonida Trainer never checks executable names or window titles.
