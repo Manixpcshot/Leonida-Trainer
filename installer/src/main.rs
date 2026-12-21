@@ -1307,10 +1307,11 @@ fn load_png(ctx: &egui::Context, bytes: &[u8]) -> Option<TextureHandle> {
 const OK_MARK: &str = "●";
 
 fn coloured(dot: bool, text: impl Into<String>, color: Color32, small: bool) -> RichText {
+    let text: String = text.into();
     let mut rich = RichText::new(if dot {
-        format!("{OK_MARK} {}", text.into())
+        format!("{OK_MARK} {text}")
     } else {
-        text.into()
+        text
     })
     .color(color);
     if small {
@@ -1447,7 +1448,7 @@ impl App {
         );
         ui.add_space(6.0);
 
-        glass_frame(None, 14, 16).show(ui, |ui| {
+        glass_frame(None, 14, 16.0).show(ui, |ui| {
             ui.horizontal(|ui| {
                 let browse = 104.0;
                 let width = (ui.available_width() - browse - 8.0).max(150.0);
@@ -1499,7 +1500,7 @@ impl App {
 
         ui.add_space(10.0);
         ui.label(RichText::new("What this PC has").small().color(Color32::from_rgb(150, 156, 170)));
-        glass_frame(None, 12, 14).show(ui, |ui| {
+        glass_frame(None, 12, 14.0).show(ui, |ui| {
             egui::Grid::new("checks")
                 .num_columns(3)
                 .spacing([14.0, 8.0])
@@ -1606,7 +1607,7 @@ impl App {
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(card_w);
-                glass_frame(Some(ACCENT), 14, 16).show(ui, |ui| {
+                glass_frame(Some(ACCENT), 14, 16.0).show(ui, |ui| {
                     ui.set_width(card_w - 32.0);
                     ui.set_min_height(150.0);
                     ui.label(RichText::new("Offline").strong().size(16.0));
@@ -1634,7 +1635,7 @@ impl App {
             ui.add_space(gap);
             ui.vertical(|ui| {
                 ui.set_width(card_w);
-                glass_frame(Some(Color32::from_rgb(120, 220, 200)), 14, 16).show(ui, |ui| {
+                glass_frame(Some(Color32::from_rgb(120, 220, 200)), 14, 16.0).show(ui, |ui| {
                     ui.set_width(card_w - 32.0);
                     ui.set_min_height(150.0);
                     ui.label(RichText::new("Online").strong().size(16.0));
@@ -1692,7 +1693,7 @@ impl App {
 
         ui.add_space(10.0);
         let installed = installed_version(&self.path);
-        glass_frame(None, 10, 14).show(ui, |ui| {
+        glass_frame(None, 10, 14.0).show(ui, |ui| {
             match installed {
                 Some(version) if !version.is_empty() => {
                     ui.label(coloured(
@@ -1765,7 +1766,7 @@ impl App {
                 _ => "Install",
             };
 
-            glass_frame(None, 12, 14).show(ui, |ui| {
+            glass_frame(None, 12, 14.0).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.label(RichText::new(entry.name).strong().size(15.0))
@@ -1860,7 +1861,7 @@ impl App {
         }
 
         ui.add_space(8.0);
-        glass_frame(Some(OK), 12, 16).show(ui, |ui| {
+        glass_frame(Some(OK), 12, 16.0).show(ui, |ui| {
             ui.label(RichText::new("In game").strong());
             ui.label("Start the game through Vodka, then press F7 to open the trainer.");
             ui.label(
@@ -1937,7 +1938,7 @@ impl App {
     }
 
     fn log_panel(&mut self, ui: &mut egui::Ui) {
-        glass_frame(None, 10, 10).show(ui, |ui| {
+        glass_frame(None, 10, 10.0).show(ui, |ui| {
             egui::ScrollArea::vertical()
                 .max_height(110.0)
                 .stick_to_bottom(true)
@@ -1957,7 +1958,7 @@ impl App {
 
 /// Thin glass strip, used for the step bar and other full-width rows.
 fn glass_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    glass_frame(None, 10, 8).show(ui, add);
+    glass_frame(None, 10, 8.0).show(ui, add);
 }
 
 /// Reads the version the setup wrote next to the trainer.

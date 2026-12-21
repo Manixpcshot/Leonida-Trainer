@@ -50,7 +50,21 @@ jobs:
           Write-Host "offline payload v$version staged"
 
       - name: Build the setup (Rust)
-        run: cargo build --release --manifest-path installer/Cargo.toml
+        shell: bash
+        # A failing cargo build must show up as annotations: the job log is not always reachable,
+        # but annotations are readable through the API, so the first errors stay visible.
+        run: |
+          set -o pipefail
+          if cargo build --release --manifest-path installer/Cargo.toml 2>&1 | tee cargo-build.log; then
+            exit 0
+          fi
+          grep -E "^error(\[|:)" -A 2 cargo-build.log | head -60 | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+          grep -E "^(error|warning|  -->)" cargo-build.log | head -10 | while IFS= read -r line; do
+            echo "::error title=cargo::$line"
+          done
+          exit 1
 
       - name: Package the setup
         shell: pwsh
