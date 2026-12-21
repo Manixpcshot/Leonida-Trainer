@@ -51,17 +51,18 @@ jobs:
 
       - name: Build the setup (Rust)
         shell: bash
-        # A failing cargo build must show up as annotations: the job log is not always reachable,
-        # but annotations are readable through the API, so the first errors stay visible.
+        # If cargo fails, the compiler output is posted as a commit comment and as annotations:
+        # job logs live on a host that is not always reachable, annotations and comments are.
         run: |
           set -o pipefail
+          echo "cargo: $(command -v cargo || echo MISSING)"
           if cargo build --release --manifest-path installer/Cargo.toml 2>&1 | tee cargo-build.log; then
             exit 0
           fi
-          grep -E "^error(\[|:)" -A 2 cargo-build.log | head -60 | while IFS= read -r line; do
-            echo "::error::$line"
-          done
-          grep -E "^(error|warning|  -->)" cargo-build.log | head -10 | while IFS= read -r line; do
+          tail -c 4000 cargo-build.log > cargo-error.txt
+          gh api -X POST "/repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" \
+            -f body="$(cat cargo-error.txt)" > /dev/null 2>&1 || true
+          grep -nE "^error" cargo-build.log | head -8 | while IFS= read -r line; do
             echo "::error title=cargo::$line"
           done
           exit 1
