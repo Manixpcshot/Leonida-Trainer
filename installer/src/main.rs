@@ -276,6 +276,44 @@ enum Msg {
 
 // ---------------------------------------------------------------- files and paths
 
+/// The four pages of the wizard, in order.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Folder,
+    Trainer,
+    Mods,
+    Done,
+}
+
+impl Step {
+    fn index(self) -> usize {
+        match self {
+            Step::Folder => 0,
+            Step::Trainer => 1,
+            Step::Mods => 2,
+            Step::Done => 3,
+        }
+    }
+
+    fn from_index(index: usize) -> Self {
+        match index {
+            1 => Step::Trainer,
+            2 => Step::Mods,
+            3 => Step::Done,
+            _ => Step::Folder,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Step::Folder => "Folder",
+            Step::Trainer => "Trainer",
+            Step::Mods => "Mods",
+            Step::Done => "Done",
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Target {
     exists: bool,
@@ -615,6 +653,8 @@ fn reveal(path: &Path) {
 
 struct App {
     logo: Option<TextureHandle>,
+    step: Step,
+    show_log: bool,
     path: String,
     target: Target,
     prereq: Option<bool>,
@@ -648,6 +688,8 @@ impl App {
 
         let mut app = Self {
             logo: load_png(&cc.egui_ctx, LOGO_BYTES),
+            step: Step::Folder,
+            show_log: false,
             target: inspect(&path),
             path,
             prereq: None,
@@ -1155,26 +1197,95 @@ impl App {
 
 // ---------------------------------------------------------------- look
 
+/// Deep navy → near black, with two soft accent glows so the glass panels have something to sit on.
+fn paint_background(ctx: &egui::Context) {
+    let rect = ctx.screen_rect();
+    let painter = ctx.layer_painter(egui::LayerId::background());
+    let top = Color32::from_rgb(28, 33, 51);
+    let bottom = Color32::from_rgb(11, 12, 17);
+    let bands = 40;
+    for band in 0..bands {
+        let t0 = band as f32 / bands as f32;
+        let t1 = (band + 1) as f32 / bands as f32;
+        let color = Color32::from_rgb(
+            lerp_u8(top.r(), bottom.r(), t0),
+            lerp_u8(top.g(), bottom.g(), t0),
+            lerp_u8(top.b(), bottom.b(), t0),
+        );
+        painter.rect_filled(
+            egui::Rect::from_min_max(
+                egui::pos2(rect.left(), rect.top() + rect.height() * t0),
+                egui::pos2(rect.right(), rect.top() + rect.height() * t1 + 1.0),
+            ),
+            0.0,
+            color,
+        );
+    }
+    // two quiet glows: accent behind the header, warm pink low on the right
+    painter.circle_filled(
+        egui::pos2(rect.left() + rect.width() * 0.18, rect.top() - 40.0),
+        rect.width() * 0.45,
+        Color32::from_rgba_unmultiplied(ACCENT.r(), ACCENT.g(), ACCENT.b(), 22),
+    );
+    painter.circle_filled(
+        egui::pos2(rect.right() - 40.0, rect.bottom() + 60.0),
+        rect.width() * 0.35,
+        Color32::from_rgba_unmultiplied(214, 92, 150, 20),
+    );
+}
+
+fn lerp_u8(a: u8, b: u8, t: f32) -> u8 {
+    (a as f32 + (b as f32 - a as f32) * t.clamp(0.0, 1.0)) as u8
+}
+
+fn glass(alpha: u8) -> Color32 {
+    Color32::from_rgba_unmultiplied(255, 255, 255, alpha)
+}
+
+/// Translucent panel with a bright hairline: the "glass" every section sits in.
+fn glass_frame(accent: Option<Color32>, alpha: u8, margin: f32) -> egui::Frame {
+    let stroke = match accent {
+        Some(color) => egui::Stroke::new(1.0, color.gamma_multiply(0.55)),
+        None => egui::Stroke::new(1.0, glass(34)),
+    };
+    egui::Frame::none()
+        .fill(Color32::from_rgba_unmultiplied(255, 255, 255, alpha))
+        .stroke(stroke)
+        .rounding(egui::Rounding::same(14.0))
+        .inner_margin(egui::Margin::same(margin))
+}
+
 fn style(ctx: &egui::Context) {
     let mut style = (*ctx.style()).clone();
     style.visuals = egui::Visuals::dark();
-    style.visuals.panel_fill = Color32::from_rgb(23, 24, 29);
-    style.visuals.window_fill = Color32::from_rgb(23, 24, 29);
-    style.visuals.faint_bg_color = Color32::from_rgb(31, 33, 40);
-    style.visuals.extreme_bg_color = Color32::from_rgb(15, 16, 20);
+    style.visuals.panel_fill = Color32::TRANSPARENT;
+    style.visuals.window_fill = Color32::from_rgb(18, 20, 28);
+    style.visuals.faint_bg_color = glass(12);
+    style.visuals.extreme_bg_color = Color32::from_rgba_unmultiplied(0, 0, 0, 90);
     style.visuals.selection.bg_fill = ACCENT.gamma_multiply(0.45);
     style.visuals.hyperlink_color = ACCENT;
-    style.visuals.widgets.noninteractive.bg_stroke.color = Color32::from_rgb(48, 50, 58);
-    style.visuals.widgets.inactive.bg_fill = Color32::from_rgb(42, 45, 54);
-    style.visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(42, 45, 54);
-    style.visuals.widgets.hovered.bg_fill = Color32::from_rgb(58, 62, 74);
-    style.visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(58, 62, 74);
-    style.visuals.widgets.active.bg_fill = ACCENT.gamma_multiply(0.65);
+    style.visuals.override_text_color = Some(Color32::from_rgb(232, 235, 242));
+
+    // glass buttons: translucent fill, hairline border, accent when pointed at
+    let widgets = &mut style.visuals.widgets;
+    widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, glass(30));
+    widgets.noninteractive.rounding = egui::Rounding::same(10.0);
+    for (visual, fill, border) in [
+        (&mut widgets.inactive, glass(16), glass(36)),
+        (&mut widgets.hovered, glass(34), ACCENT.gamma_multiply(0.75)),
+        (&mut widgets.active, ACCENT.gamma_multiply(0.55), ACCENT),
+        (&mut widgets.open, glass(24), glass(44)),
+    ] {
+        visual.bg_fill = fill;
+        visual.weak_bg_fill = fill;
+        visual.bg_stroke = egui::Stroke::new(1.0, border);
+        visual.rounding = egui::Rounding::same(10.0);
+    }
     style.spacing.item_spacing = egui::vec2(8.0, 8.0);
-    style.spacing.button_padding = egui::vec2(12.0, 6.0);
-    style.spacing.interact_size.y = 28.0;
+    style.spacing.button_padding = egui::vec2(14.0, 7.0);
+    style.spacing.interact_size.y = 30.0;
     style.text_styles = [
-        (TextStyle::Heading, FontId::new(19.0, FontFamily::Proportional)),
+        (TextStyle::Heading, FontId::new(21.0, FontFamily::Proportional)),
         (TextStyle::Body, FontId::new(14.5, FontFamily::Proportional)),
         (TextStyle::Button, FontId::new(14.0, FontFamily::Proportional)),
         (TextStyle::Small, FontId::new(12.0, FontFamily::Proportional)),
@@ -1191,360 +1302,588 @@ fn load_png(ctx: &egui::Context, bytes: &[u8]) -> Option<TextureHandle> {
     Some(ctx.load_texture("logo", pixels, TextureOptions::LINEAR))
 }
 
-// ---------------------------------------------------------------- ui
+// ---------------------------------------------------------------- ui helpers
+
+const OK_MARK: &str = "●";
+
+fn coloured(dot: bool, text: impl Into<String>, color: Color32, small: bool) -> RichText {
+    let mut rich = RichText::new(if dot {
+        format!("{OK_MARK} {}", text.into())
+    } else {
+        text.into()
+    })
+    .color(color);
+    if small {
+        rich = rich.small();
+    }
+    rich
+}
+
+/// A tall glass button used for the primary actions of a step.
+fn glass_button(ui: &mut egui::Ui, label: &str, accent: Option<Color32>, enabled: bool) -> bool {
+    let mut button = egui::Button::new(RichText::new(label).size(14.5));
+    if let Some(color) = accent {
+        button = button
+            .fill(color.gamma_multiply(0.35))
+            .stroke(egui::Stroke::new(1.0, color.gamma_multiply(0.85)));
+    }
+    ui.add_enabled(
+        enabled,
+        button.min_size(egui::vec2(0.0, 38.0)).rounding(12.0),
+    )
+    .clicked()
+}
 
 impl App {
+    fn update_label(&self) -> Option<String> {
+        self.update.as_ref().map(|release| {
+            format!(
+                "Update setup to v{}",
+                asset_version(&release.name, SETUP_PREFIX, SETUP_SUFFIX)
+            )
+        })
+    }
+
+    /// Which steps may be opened from the step bar: everything already passed, plus the next one
+    /// when the folder is set.
+    fn step_reachable(&self, step: Step) -> bool {
+        if step.index() <= self.step.index() {
+            return true;
+        }
+        self.target.exists && step.index() <= self.step.index() + 1
+    }
+
+    // ------------------------------------------------------------ header + steps
+
     fn header(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             if let Some(logo) = &self.logo {
                 ui.add(egui::Image::new(egui::load::SizedTexture::new(
                     logo.id(),
-                    egui::vec2(30.0, 30.0),
+                    egui::vec2(34.0, 34.0),
                 )));
             }
             ui.vertical(|ui| {
-                ui.label(RichText::new("Leonida Trainer setup").heading());
+                ui.label(RichText::new("Leonida Trainer").heading());
                 ui.label(
-                    RichText::new(format!(
-                        "trainer v{} · setup v{VERSION}",
-                        PAYLOAD_VERSION.trim()
-                    ))
-                    .small()
-                    .color(DIM),
+                    RichText::new(format!("setup v{VERSION}"))
+                        .small()
+                        .color(Color32::from_rgb(163, 170, 186)),
                 );
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some(release) = self.update.clone() {
-                    let version = asset_version(&release.name, SETUP_PREFIX, SETUP_SUFFIX);
-                    let label = if self.update_busy {
-                        "Updating…".to_string()
-                    } else {
-                        format!("Update setup to v{version}")
-                    };
-                    let button = egui::Button::new(RichText::new(label).color(Color32::BLACK))
-                        .fill(WARN);
-                    if ui
-                        .add_enabled(!self.update_busy, button)
-                        .on_hover_text(self.update_state.clone())
-                        .clicked()
-                    {
+                if let Some(label) = self.update_label() {
+                    if glass_button(ui, &label, Some(WARN), !self.update_busy) {
                         let ctx = ui.ctx().clone();
                         self.apply_update(&ctx);
                     }
                 }
-                if ui
-                    .button("GitHub")
-                    .on_hover_text(REPO)
-                    .clicked()
-                {
+                if ui.button("GitHub").on_hover_text(REPO).clicked() {
                     open_in_shell(REPO_URL);
                 }
+                if ui
+                    .button(if self.show_log { "Hide log" } else { "Log" })
+                    .clicked()
+                {
+                    self.show_log = !self.show_log;
+                }
             });
         });
     }
 
-    fn folder_section(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("1 · Game folder").heading());
+    fn step_bar(&mut self, ui: &mut egui::Ui) {
+        let steps = [Step::Folder, Step::Trainer, Step::Mods, Step::Done];
+        let mut jump = None;
+        glass_row(ui, |ui| {
+            ui.horizontal(|ui| {
+                for (index, step) in steps.iter().enumerate() {
+                    if index > 0 {
+                        let done = step.index() <= self.step.index();
+                        ui.add_space(2.0);
+                        ui.label(
+                            RichText::new("—")
+                                .color(if done { ACCENT.gamma_multiply(0.8) } else { glass(40) }),
+                        );
+                        ui.add_space(2.0);
+                    }
+                    let active = *step == self.step;
+                    let passed = step.index() < self.step.index();
+                    let reachable = self.step_reachable(*step);
+                    let color = if active {
+                        ACCENT
+                    } else if passed {
+                        OK
+                    } else {
+                        Color32::from_rgb(150, 156, 170)
+                    };
+                    let text = format!("{}  {}", step.index() + 1, step.label());
+                    let mut button = egui::Button::new(RichText::new(text).color(color));
+                    if active {
+                        button = button
+                            .fill(ACCENT.gamma_multiply(0.28))
+                            .stroke(egui::Stroke::new(1.0, ACCENT.gamma_multiply(0.8)));
+                    }
+                    if ui.add_enabled(reachable, button).clicked() && !active {
+                        jump = Some(*step);
+                    }
+                }
+            });
+        });
+        if let Some(step) = jump {
+            self.step = step;
+        }
+    }
+
+    // ------------------------------------------------------------ step 1: folder
+
+    fn step_folder(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("Where is your Vodka launcher?").heading());
         ui.label(
             RichText::new(
-                "The Vodka launcher folder: the one with the game exe and its .asi loader.",
+                "Pick the folder that holds the game exe and its .asi loader. The trainer and any \
+                 mod you install go there; nothing else on your PC is touched.",
             )
-            .color(DIM),
+            .color(Color32::from_rgb(178, 185, 200)),
         );
-        ui.add_space(2.0);
-        ui.horizontal(|ui| {
-            let width = (ui.available_width() - 96.0).max(160.0);
-            let response = ui.add(
-                egui::TextEdit::singleline(&mut self.path)
-                    .desired_width(width)
-                    .hint_text("C:\\Vodka\\launchers\\…"),
-            );
-            if response.changed() {
-                self.refresh_target();
-            }
-            if ui.button("Browse…").clicked() {
-                if let Some(folder) = rfd::FileDialog::new()
-                    .set_title("Vodka launcher folder")
-                    .pick_folder()
-                {
-                    self.path = folder.display().to_string();
+        ui.add_space(6.0);
+
+        glass_frame(None, 14, 16).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let browse = 104.0;
+                let width = (ui.available_width() - browse - 8.0).max(150.0);
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut self.path)
+                        .desired_width(width)
+                        .hint_text("C:\\Vodka\\launchers\\…"),
+                );
+                if response.changed() {
                     self.refresh_target();
-                    remember_folder(&self.path);
                 }
-            }
-        });
-
-        ui.add_space(2.0);
-        ui.horizontal_wrapped(|ui| {
-            let loader = self.target.loader;
-            match (self.target.exists, loader) {
-                (false, _) if self.path.trim().is_empty() => {
-                    ui.label(RichText::new("No folder chosen yet.").color(WARN));
-                }
-                (false, _) => {
-                    ui.label(RichText::new("That folder does not exist.").color(ERR));
-                }
-                (true, Some(name)) => {
-                    ui.label(RichText::new(format!("ASI loader: {name}")).color(OK));
-                }
-                (true, None) => {
-                    ui.label(RichText::new("No ASI loader in this folder yet.").color(WARN));
-                }
-            }
-            match self.prereq {
-                Some(true) => {
-                    ui.label(RichText::new("· Visual C++ runtime ok").color(OK));
-                }
-                Some(false) => {
-                    ui.label(RichText::new("· Visual C++ runtime missing").color(ERR));
-                }
-                None => {
-                    ui.label(
-                        RichText::new(if self.prereq_busy {
-                            "· checking the Visual C++ runtime…"
-                        } else {
-                            "· Visual C++ runtime unknown"
-                        })
-                        .color(DIM),
-                    );
-                }
-            }
-            if vicehook_present(&self.path) {
-                ui.label(RichText::new("· ViceHook 0.10+ found").color(OK));
-            } else {
-                ui.label(RichText::new("· ViceHook not found").color(DIM));
-            }
-        });
-
-        let loader_missing = self.target.exists && self.target.loader.is_none();
-        if loader_missing || self.prereq == Some(false) {
-            ui.add_space(2.0);
-            ui.horizontal_wrapped(|ui| {
-                if loader_missing {
-                    if ui
-                        .button("Install ASI loader")
-                        .on_hover_text("Downloads Ultimate ASI Loader and writes dinput8.dll")
-                        .clicked()
+                if ui.button("Browse…").clicked() {
+                    if let Some(folder) = rfd::FileDialog::new()
+                        .set_title("Vodka launcher folder")
+                        .pick_folder()
                     {
-                        let ctx = ui.ctx().clone();
-                        self.install_asi_loader(&ctx);
-                    }
-                }
-                if self.prereq == Some(false) {
-                    if ui
-                        .button("Install Visual C++ runtime")
-                        .on_hover_text("Downloads the official Microsoft installer")
-                        .clicked()
-                    {
-                        let ctx = ui.ctx().clone();
-                        self.install_vc_manually(&ctx);
+                        self.path = folder.display().to_string();
+                        self.refresh_target();
+                        remember_folder(&self.path);
                     }
                 }
             });
-        }
+            ui.add_space(4.0);
+            match (self.target.exists, self.target.loader) {
+                (false, _) if self.path.trim().is_empty() => {
+                    ui.label(coloured(false, "No folder chosen yet.", WARN, false));
+                }
+                (false, _) => {
+                    ui.label(coloured(false, "That folder does not exist.", ERR, false));
+                }
+                (true, Some(name)) => {
+                    ui.label(coloured(
+                        true,
+                        format!("ASI loader ready: {name}"),
+                        OK,
+                        false,
+                    ));
+                }
+                (true, None) => {
+                    ui.label(coloured(
+                        true,
+                        "No ASI loader in this folder yet",
+                        WARN,
+                        false,
+                    ));
+                }
+            }
+        });
+
+        ui.add_space(10.0);
+        ui.label(RichText::new("What this PC has").small().color(Color32::from_rgb(150, 156, 170)));
+        glass_frame(None, 12, 14).show(ui, |ui| {
+            egui::Grid::new("checks")
+                .num_columns(3)
+                .spacing([14.0, 8.0])
+                .show(ui, |ui| {
+                    // ASI loader
+                    ui.label("ASI loader");
+                    match self.target.loader {
+                        Some(name) => {
+                            ui.label(coloured(true, name, OK, false));
+                        }
+                        None => {
+                            ui.label(coloured(false, "missing", WARN, false));
+                        }
+                    }
+                    if self.target.exists && self.target.loader.is_none() {
+                        if glass_button(ui, "Install ASI loader", None, true) {
+                            let ctx = ui.ctx().clone();
+                            self.install_asi_loader(&ctx);
+                        }
+                    } else {
+                        ui.label("");
+                    }
+                    ui.end_row();
+
+                    // Visual C++ runtime
+                    ui.label("Visual C++ runtime");
+                    match self.prereq {
+                        Some(true) => {
+                            ui.label(coloured(true, "ready", OK, false));
+                        }
+                        Some(false) => {
+                            ui.label(coloured(false, "missing", ERR, false));
+                        }
+                        None => {
+                            ui.label(coloured(
+                                false,
+                                if self.prereq_busy {
+                                    "installing…"
+                                } else {
+                                    "unknown"
+                                },
+                                Color32::from_rgb(150, 156, 170),
+                                false,
+                            ));
+                        }
+                    }
+                    if self.prereq == Some(false) {
+                        if glass_button(ui, "Install runtime", None, true) {
+                            let ctx = ui.ctx().clone();
+                            self.install_vc_manually(&ctx);
+                        }
+                    } else {
+                        ui.label("");
+                    }
+                    ui.end_row();
+
+                    // ViceHook
+                    ui.label("ViceHook");
+                    if vicehook_present(&self.path) {
+                        ui.label(coloured(true, "found", OK, false));
+                    } else {
+                        ui.label(coloured(false, "not found", Color32::from_rgb(150, 156, 170), false));
+                    }
+                    if !vicehook_present(&self.path) {
+                        if glass_button(ui, "Install ViceHook", None, self.target.exists) {
+                            let ctx = ui.ctx().clone();
+                            self.install_vicehook(&ctx);
+                        }
+                    } else {
+                        ui.label("");
+                    }
+                    ui.end_row();
+                });
+        });
+
         if self.target.exists && self.target.exes == 0 {
+            ui.add_space(6.0);
             ui.label(
-                RichText::new("Careful: there is no .exe in this folder — is it really the launcher?")
-                    .small()
-                    .color(WARN),
+                coloured(
+                    false,
+                    "There is no .exe in this folder — is it really the launcher?",
+                    WARN,
+                    true,
+                ),
             );
         }
     }
 
-    fn trainer_section(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        ui.label(RichText::new("2 · Trainer").heading());
-        let ready = self.target.exists;
+    // ------------------------------------------------------------ step 2: trainer
 
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(ready && !PAYLOAD.is_empty(), egui::Button::new("Install bundled build"))
-                .on_hover_text(format!(
-                    "Writes the trainer v{} that ships inside this setup",
-                    PAYLOAD_VERSION.trim()
-                ))
-                .clicked()
-            {
-                self.install_offline();
-            }
-            ui.label(
-                RichText::new(if PAYLOAD.is_empty() {
-                    "this setup has no bundled build, use the download".to_string()
-                } else {
-                    format!("v{} inside this exe · works offline", PAYLOAD_VERSION.trim())
-                })
-                .small()
-                .color(DIM),
-            );
+    fn step_trainer(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("Install the trainer").heading());
+        ui.label(
+            RichText::new("Two ways to get LeonidaTrainer.asi into the folder you picked.")
+                .color(Color32::from_rgb(178, 185, 200)),
+        );
+        ui.add_space(6.0);
+
+        let gap = 12.0;
+        let card_w = ((ui.available_width() - gap) / 2.0).max(220.0);
+        let mut offline = false;
+        let mut online = false;
+
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(card_w);
+                glass_frame(Some(ACCENT), 14, 16).show(ui, |ui| {
+                    ui.set_width(card_w - 32.0);
+                    ui.set_min_height(150.0);
+                    ui.label(RichText::new("Offline").strong().size(16.0));
+                    ui.label(
+                        RichText::new(format!("trainer v{} inside this setup", PAYLOAD_VERSION.trim()))
+                            .small()
+                            .color(Color32::from_rgb(163, 170, 186)),
+                    );
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new(
+                            "No internet needed and it works with whatever launcher version you run.",
+                        )
+                        .color(Color32::from_rgb(178, 185, 200)),
+                    );
+                    ui.add_space(8.0);
+                    offline = glass_button(
+                        ui,
+                        "Install offline build",
+                        Some(ACCENT),
+                        self.target.exists && !PAYLOAD.is_empty(),
+                    );
+                });
+            });
+            ui.add_space(gap);
+            ui.vertical(|ui| {
+                ui.set_width(card_w);
+                glass_frame(Some(Color32::from_rgb(120, 220, 200)), 14, 16).show(ui, |ui| {
+                    ui.set_width(card_w - 32.0);
+                    ui.set_min_height(150.0);
+                    ui.label(RichText::new("Online").strong().size(16.0));
+                    let latest = self.release.as_ref().map(|release| {
+                        format!("{} · {}", release.tag, mb(release.size))
+                    });
+                    ui.label(
+                        RichText::new(latest.unwrap_or_else(|| "newest GitHub release".into()))
+                            .small()
+                            .color(Color32::from_rgb(163, 170, 186)),
+                    );
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new(
+                            "Downloads the newest release zip from GitHub and unpacks the .asi for you.",
+                        )
+                        .color(Color32::from_rgb(178, 185, 200)),
+                    );
+                    ui.add_space(8.0);
+                    let label = match (&self.release, self.release_busy) {
+                        (_, true) => "Checking…".to_string(),
+                        (Some(_), _) => "Download & install".to_string(),
+                        (None, false) => "Check newest release".to_string(),
+                    };
+                    online = glass_button(
+                        ui,
+                        &label,
+                        Some(Color32::from_rgb(120, 220, 200)),
+                        self.target.exists && !self.release_busy,
+                    );
+                });
+            });
         });
 
-        ui.horizontal_wrapped(|ui| {
-            let latest = self.release.as_ref().map(|release| release.tag.clone());
-            let label = match &latest {
-                Some(tag) => format!("Download {tag}"),
-                None => "Check newest release".to_string(),
-            };
-            if ui
-                .add_enabled(!self.release_busy, egui::Button::new(label))
-                .on_hover_text("Downloads the newest release zip from GitHub")
-                .clicked()
-            {
-                let ctx = ui.ctx().clone();
-                if self.release.is_some() {
-                    self.install_online(&ctx);
-                } else {
-                    self.check_release(&ctx);
-                }
-            }
-            if self.release.is_some() && ui.button("Re-check").clicked() {
-                let ctx = ui.ctx().clone();
+        if offline {
+            self.install_offline();
+        }
+        if online {
+            let ctx = ui.ctx().clone();
+            if self.release.is_some() {
+                self.install_online(&ctx);
+            } else {
                 self.check_release(&ctx);
             }
-            let hint = match (&self.release, self.release_busy) {
-                (_, true) => "asking GitHub…".to_string(),
-                (Some(release), _) => format!(
-                    "{} · {} · needs internet",
-                    release.tag,
-                    mb(release.size)
-                ),
-                (None, false) if !self.release_error.is_empty() => {
-                    "could not reach GitHub".to_string()
-                }
-                (None, false) => "not checked yet".to_string(),
-            };
-            ui.label(RichText::new(hint).small().color(DIM));
-        });
+        }
 
-        if let Some(job) = &self.job {
+        if let Some(job) = self.job.clone() {
+            ui.add_space(10.0);
             ui.add(
                 egui::ProgressBar::new(self.progress)
                     .show_percentage()
-                    .text(job.clone()),
+                    .text(job),
             );
         }
+
+        ui.add_space(10.0);
+        let installed = installed_version(&self.path);
+        glass_frame(None, 10, 14).show(ui, |ui| {
+            match installed {
+                Some(version) if !version.is_empty() => {
+                    ui.label(coloured(
+                        true,
+                        format!("LeonidaTrainer.asi v{version} is in this folder"),
+                        OK,
+                        false,
+                    ));
+                }
+                _ => {
+                    ui.label(coloured(
+                        false,
+                        "LeonidaTrainer.asi is not in this folder yet",
+                        Color32::from_rgb(163, 170, 186),
+                        false,
+                    ));
+                }
+            }
+        });
     }
 
-    fn mods_section(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        ui.label(RichText::new("3 · Community mods").heading());
+    // ------------------------------------------------------------ step 3: mods
+
+    fn step_mods(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("Community mods").heading());
         ui.label(
-            RichText::new("Downloaded from each author's own GitHub release into mods\\.")
-                .color(DIM),
+            RichText::new(
+                "Optional. Each one is downloaded from its author's own GitHub release into the \
+                 launcher's mods folder.",
+            )
+            .color(Color32::from_rgb(178, 185, 200)),
         );
+        ui.add_space(6.0);
 
         let hook = vicehook_present(&self.path);
+        let mut request: Option<usize> = None;
+        let mut get_hook = false;
+
+        for (index, entry) in MODS.iter().enumerate() {
+            let state = &self.mods[index];
+            let phase = state.phase;
+            let blocked = entry.vicehook && !hook;
+            let ready = self.target.exists
+                && matches!(phase, Phase::Ready | Phase::Done | Phase::Failed)
+                && !blocked
+                && phase != Phase::Working;
+            let (state_text, color) = match phase {
+                Phase::Idle => ("not checked yet".to_string(), Color32::from_rgb(150, 156, 170)),
+                Phase::Checking => ("checking GitHub…".to_string(), Color32::from_rgb(150, 156, 170)),
+                Phase::Ready => (
+                    format!(
+                        "{}{}",
+                        if entry.key == "-" {
+                            "ready · runs its own installer".to_string()
+                        } else {
+                            format!("ready · {} opens it", entry.key)
+                        },
+                        if blocked { " · needs ViceHook" } else { "" }
+                    ),
+                    if blocked { WARN } else { OK },
+                ),
+                Phase::Working => ("downloading…".to_string(), WARN),
+                Phase::Done => ("installed".to_string(), OK),
+                Phase::Failed => (short(&state.message), ERR),
+            };
+            let label = match phase {
+                Phase::Done => "Reinstall",
+                Phase::Failed => "Retry",
+                Phase::Working => "Working…",
+                _ => "Install",
+            };
+
+            glass_frame(None, 12, 14).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(entry.name).strong().size(15.0))
+                            .on_hover_text(entry.blurb);
+                        ui.label(
+                            RichText::new(format!("by {}", entry.author))
+                                .small()
+                                .color(Color32::from_rgb(150, 156, 170)),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add_enabled(ready, egui::Button::new(label))
+                            .on_hover_text(entry.note)
+                            .clicked()
+                        {
+                            request = Some(index);
+                        }
+                        ui.label(
+                            RichText::new(if state.version.is_empty() {
+                                "—".to_string()
+                            } else {
+                                format!("{} · {}", state.version, mb(state.size))
+                            })
+                            .small()
+                            .color(Color32::from_rgb(163, 170, 186)),
+                        );
+                    });
+                });
+                ui.label(RichText::new(state_text).small().color(color));
+            });
+            ui.add_space(6.0);
+        }
+
         if !hook {
+            ui.add_space(2.0);
             ui.horizontal_wrapped(|ui| {
                 ui.label(
                     RichText::new("Two of these need ViceHook 0.10+ in the mods folder.")
                         .small()
                         .color(WARN),
                 );
-                if ui
-                    .add_enabled(self.target.exists, egui::Button::new("Install ViceHook"))
-                    .on_hover_text("0x000NULL/vicehook → mods\\ViceHook.dll + mods\\ViceMenu.asi")
-                    .clicked()
-                {
-                    let ctx = ui.ctx().clone();
-                    self.install_vicehook(&ctx);
+                if glass_button(ui, "Install ViceHook", None, self.target.exists) {
+                    get_hook = true;
                 }
             });
         }
-
-        let mut request: Option<usize> = None;
-        egui::Grid::new("mods")
-            .num_columns(4)
-            .spacing([12.0, 6.0])
-            .striped(true)
-            .show(ui, |ui| {
-                for (index, entry) in MODS.iter().enumerate() {
-                    let state = &self.mods[index];
-                    let phase = state.phase;
-                    let version = if state.version.is_empty() {
-                        "—".to_string()
-                    } else {
-                        format!("{} · {}", state.version, mb(state.size))
-                    };
-                    let blocked = entry.vicehook && !hook;
-                    let ready = self.target.exists
-                        && matches!(phase, Phase::Ready | Phase::Done | Phase::Failed)
-                        && !blocked
-                        && phase != Phase::Working;
-
-                    ui.label(RichText::new(entry.name).strong())
-                        .on_hover_text(entry.blurb);
-                    ui.label(RichText::new(version).small().color(DIM));
-                    let (state_text, color) = match phase {
-                        Phase::Idle => ("not checked yet".to_string(), DIM),
-                        Phase::Checking => ("checking GitHub…".to_string(), DIM),
-                        Phase::Ready => (
-                            format!(
-                                "ready · {}{}",
-                                if entry.key == "-" {
-                                    "own installer".to_string()
-                                } else {
-                                    format!("{} opens it", entry.key)
-                                },
-                                if blocked { " · needs ViceHook" } else { "" }
-                            ),
-                            if blocked { WARN } else { OK },
-                        ),
-                        Phase::Working => ("downloading…".to_string(), WARN),
-                        Phase::Done => ("installed".to_string(), OK),
-                        Phase::Failed => (short(&state.message), ERR),
-                    };
-                    ui.label(RichText::new(state_text).small().color(color))
-                        .on_hover_text(entry.note);
-                    let label = match phase {
-                        Phase::Done => "Reinstall",
-                        Phase::Failed => "Retry",
-                        Phase::Working => "Working…",
-                        _ => "Install",
-                    };
-                    if ui.add_enabled(ready, egui::Button::new(label)).clicked() {
-                        request = Some(index);
-                    }
-                    ui.end_row();
-                }
-            });
+        if self.mods.iter().all(|state| state.phase == Phase::Failed) {
+            ui.add_space(2.0);
+            if glass_button(ui, "Try the mod checks again", None, true) {
+                let ctx = ui.ctx().clone();
+                self.retry_mods(&ctx);
+            }
+        }
 
         if let Some(index) = request {
             let ctx = ui.ctx().clone();
             self.install_mod(index, &ctx);
         }
-        if self.mods.iter().all(|state| state.phase == Phase::Failed) {
-            if ui.button("Try the mod checks again").clicked() {
-                let ctx = ui.ctx().clone();
-                self.retry_mods(&ctx);
-            }
+        if get_hook {
+            let ctx = ui.ctx().clone();
+            self.install_vicehook(&ctx);
         }
-        ui.add_space(2.0);
     }
 
-    fn after_section(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        ui.label(RichText::new("4 · After installing").heading());
-        ui.label("Start the game through Vodka and press F7 to open the trainer.");
+    // ------------------------------------------------------------ step 4: done
+
+    fn step_done(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("You are ready").heading());
+        let trainer = installed_version(&self.path);
+        let installed_mods = self
+            .mods
+            .iter()
+            .zip(MODS.iter())
+            .filter(|(state, _)| state.phase == Phase::Done)
+            .count();
+
+        ui.label(
+            RichText::new(match &trainer {
+                Some(version) if !version.is_empty() => {
+                    format!("LeonidaTrainer.asi v{version} is installed.")
+                }
+                _ => "The trainer is not installed yet — go back to step 2.".to_string(),
+            })
+            .color(Color32::from_rgb(178, 185, 200)),
+        );
+        if installed_mods > 0 {
+            ui.label(
+                RichText::new(format!("{installed_mods} community mod(s) installed."))
+                    .color(Color32::from_rgb(178, 185, 200)),
+            );
+        }
+
+        ui.add_space(8.0);
+        glass_frame(Some(OK), 12, 16).show(ui, |ui| {
+            ui.label(RichText::new("In game").strong());
+            ui.label("Start the game through Vodka, then press F7 to open the trainer.");
+            ui.label(
+                RichText::new("Settings: %LOCALAPPDATA%\\Leonida Trainer\\LeonidaTrainer.ini")
+                    .small()
+                    .color(Color32::from_rgb(163, 170, 186)),
+            );
+        });
+
+        ui.add_space(10.0);
         ui.horizontal_wrapped(|ui| {
             let has_folder = self.target.exists;
-            if ui
-                .add_enabled(has_folder, egui::Button::new("Open game folder"))
-                .clicked()
-            {
+            if glass_button(ui, "Game folder", None, has_folder) {
                 if let Some(folder) = self.folder() {
                     reveal(&folder);
                 }
             }
-            if ui
-                .button("Open settings folder")
-                .on_hover_text("%LOCALAPPDATA%\\Leonida Trainer\\LeonidaTrainer.ini")
-                .clicked()
-            {
+            if glass_button(ui, "Settings folder", None, true) {
                 let dir = data_dir();
                 let _ = std::fs::create_dir_all(&dir);
                 reveal(&dir);
             }
-            if ui.button("Mods folder").clicked() {
+            if glass_button(ui, "Mods folder", None, has_folder) {
                 if let Some(folder) = self.folder() {
                     let mods = folder.join("mods");
                     let _ = std::fs::create_dir_all(&mods);
@@ -1552,66 +1891,124 @@ impl App {
                 }
             }
         });
-
-        ui.add_space(4.0);
-        egui::CollapsingHeader::new(RichText::new("Log").small().color(DIM))
-            .default_open(false)
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .max_height(150.0)
-                    .stick_to_bottom(true)
-                    .show(ui, |ui| {
-                        for line in &self.log {
-                            ui.label(RichText::new(line).monospace().small().color(DIM));
-                        }
-                    });
-            });
     }
+
+    // ------------------------------------------------------------ footer
+
+    fn nav_bar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            let bad = self.status.contains("failed") || self.status.contains("Could not");
+            ui.add(
+                egui::Label::new(
+                    RichText::new(&self.status)
+                        .small()
+                        .color(if bad { ERR } else { Color32::from_rgb(186, 192, 205) }),
+                )
+                .truncate(),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let next_label = match self.step {
+                    Step::Done => "Close",
+                    Step::Mods => "Finish",
+                    _ => "Next  →",
+                };
+                let can_next = match self.step {
+                    Step::Folder => self.target.exists,
+                    _ => true,
+                };
+                if glass_button(ui, next_label, Some(ACCENT), can_next) {
+                    match self.step {
+                        Step::Done => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
+                        step => self.step = Step::from_index(step.index() + 1),
+                    }
+                }
+                if self.step != Step::Folder && glass_button(ui, "←  Back", None, true) {
+                    self.step = Step::from_index(self.step.index().saturating_sub(1));
+                }
+                if self.step == Step::Folder && !self.target.exists {
+                    ui.label(
+                        RichText::new("choose a folder to continue")
+                            .small()
+                            .color(Color32::from_rgb(150, 156, 170)),
+                    );
+                }
+            });
+        });
+    }
+
+    fn log_panel(&mut self, ui: &mut egui::Ui) {
+        glass_frame(None, 10, 10).show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(110.0)
+                .stick_to_bottom(true)
+                .show(ui, |ui| {
+                    for line in &self.log {
+                        ui.label(
+                            RichText::new(line)
+                                .monospace()
+                                .small()
+                                .color(Color32::from_rgb(160, 167, 182)),
+                        );
+                    }
+                });
+        });
+    }
+}
+
+/// Thin glass strip, used for the step bar and other full-width rows.
+fn glass_row(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    glass_frame(None, 10, 8).show(ui, add);
+}
+
+/// Reads the version the setup wrote next to the trainer.
+fn installed_version(path: &str) -> Option<String> {
+    let dir = PathBuf::from(path.trim());
+    if !dir.join("LeonidaTrainer.asi").is_file() {
+        return None;
+    }
+    let text = std::fs::read_to_string(dir.join("LeonidaTrainer-version.txt")).ok()?;
+    Some(text.trim().trim_start_matches('v').to_string())
 }
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain(ctx);
+        paint_background(ctx);
 
-        egui::TopBottomPanel::top("header").show(ctx, |ui| {
-            ui.add_space(4.0);
-            self.header(ui);
-            ui.add_space(4.0);
-        });
-
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Leonida Trainer").small().color(DIM));
-                ui.separator();
-                let bad = self.status.contains("failed") || self.status.contains("Could not");
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(&self.status).color(if bad {
-                            ERR
-                        } else {
-                            Color32::from_rgb(214, 218, 226)
-                        }),
-                    )
-                    .truncate(),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new("GPL-3.0").small().color(DIM));
-                });
+        egui::TopBottomPanel::top("header")
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(20.0, 12.0)))
+            .show(ctx, |ui| {
+                self.header(ui);
+                ui.add_space(8.0);
+                self.step_bar(ui);
             });
-        });
 
-        egui::CentralPanel::default().show(ctx, |ui| {
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.set_max_width(760.0);
-                    self.folder_section(ui);
-                    self.trainer_section(ui);
-                    self.mods_section(ui);
-                    self.after_section(ui);
-                    ui.add_space(12.0);
-                });
-        });
+        egui::TopBottomPanel::bottom("nav")
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(20.0, 10.0)))
+            .show(ctx, |ui| self.nav_bar(ui));
+
+        if self.show_log {
+            egui::TopBottomPanel::bottom("log")
+                .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(20.0, 6.0)))
+                .show(ctx, |ui| self.log_panel(ui));
+        }
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(20.0, 14.0)))
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.set_max_width(880.0);
+                        match self.step {
+                            Step::Folder => self.step_folder(ui),
+                            Step::Trainer => self.step_trainer(ui),
+                            Step::Mods => self.step_mods(ui),
+                            Step::Done => self.step_done(ui),
+                        }
+                        ui.add_space(10.0);
+                    });
+            });
     }
 }
 
@@ -1634,8 +2031,8 @@ fn main() -> eframe::Result {
         }
     });
     let mut viewport = egui::ViewportBuilder::default()
-        .with_inner_size([840.0, 640.0])
-        .with_min_inner_size([520.0, 420.0])
+        .with_inner_size([940.0, 640.0])
+        .with_min_inner_size([680.0, 520.0])
         .with_title("Leonida Trainer setup")
         .with_resizable(true);
     if let Some(icon) = icon {
@@ -1645,6 +2042,7 @@ fn main() -> eframe::Result {
         "Leonida Trainer setup",
         eframe::NativeOptions {
             viewport,
+            transparent: false,
             ..Default::default()
         },
         Box::new(|cc| Ok(Box::new(App::new(cc)))),

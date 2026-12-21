@@ -68,10 +68,15 @@ Ultimate ASI Loader and drops `dinput8.dll` in for you, and another installs Vic
 that need it.
 
 <p align="center">
-  <img src="docs/images/setup.png" alt="Leonida Trainer setup: one page with folder, trainer and mods" width="100%">
+  <img src="docs/images/setup-1-folder.png" alt="Step 1: the game folder and what the PC has" width="49%">
+  <img src="docs/images/setup-2-trainer.png" alt="Step 2: offline or online trainer install" width="49%">
+</p>
+<p align="center">
+  <img src="docs/images/setup-3-mods.png" alt="Step 3: community mods" width="49%">
+  <img src="docs/images/setup-4-done.png" alt="Step 4: what to do in game" width="49%">
 </p>
 
-*The setup window (layout preview, rendered by `tools/preview_setup.py`).*
+*The four steps (layout previews rendered by `tools/preview_setup.py`).*
 
 **Self-update:** the setup checks this repository's releases when it opens and shows an **Update
 setup to vX.Y.Z** button when a newer build exists — it downloads it, swaps the exe after closing

@@ -3,6 +3,26 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.2.2] - 2026-12-20
+
+The setup is a four-step wizard with a glass theme.
+
+### Changed
+- **Staged flow instead of one long page.** Step bar at the top (Folder · Trainer · Mods · Done)
+  with back/next in the footer, so each screen asks for one thing:
+  1. the Vodka folder, plus a table of what the PC already has (ASI loader, Visual C++, ViceHook)
+     with a fix button only where something is missing;
+  2. the trainer: two side-by-side panels, *Offline* (bundled build) and *Online* (newest release),
+     and a line that says which trainer version is already in the folder;
+  3. the community mods, one glass row each with version, state and Install;
+  4. what to do in game, with shortcuts to the game, settings and mods folders.
+- **Glass theme:** translucent panels and buttons with hairline borders over a navy-to-black
+  gradient with two soft glows, one accent colour, hover/active states on every control. Buttons
+  are stock egui widgets with a glass `Visuals`, so the layout engine still owns sizing and text.
+- Steps you already passed can be reopened from the step bar; "next" stays disabled until a folder
+  is chosen.
+- The log is a toggle in the top bar instead of a permanent block.
+
 ## [1.2.1] - 2026-12-20
 
 The setup was rebuilt from scratch as one plain page, and the features got an audit.
