@@ -163,6 +163,7 @@ enum ModMode {
 struct ModEntry {
     name: &'static str,
     author: &'static str,
+    tint: Color32,
     repo: &'static str,
     prefix: &'static str,
     suffix: &'static str,
@@ -182,6 +183,7 @@ const MODS: [ModEntry; 4] = [
     ModEntry {
         name: "GrandTheftMenu",
         author: "APOTHEKKER",
+        tint: Color32::from_rgb(88, 150, 255),
         repo: "APOTHEKKER/GrandTheftMenu",
         prefix: "GTM_v",
         suffix: "_PC-XBOX.zip",
@@ -194,6 +196,7 @@ const MODS: [ModEntry; 4] = [
     ModEntry {
         name: "Leonida Map Tracker",
         author: "Dimouch-Mod",
+        tint: Color32::from_rgb(96, 208, 184),
         repo: "dimouch-design/Leonida-Map-Tracker",
         prefix: "Leonida-Map-Tracker-",
         suffix: ".zip",
@@ -206,6 +209,7 @@ const MODS: [ModEntry; 4] = [
     ModEntry {
         name: "Real Car Logos",
         author: "robin00795",
+        tint: Color32::from_rgb(176, 140, 255),
         repo: "robin00795/gta6-real-car-logos",
         prefix: "Vrais-Logos-Voitures-",
         suffix: ".zip",
@@ -218,6 +222,7 @@ const MODS: [ModEntry; 4] = [
     ModEntry {
         name: "Persistent Bodyguard",
         author: "affifuddin-hazam",
+        tint: Color32::from_rgb(226, 176, 74),
         repo: "affifuddin-hazam/persistent-bodyguard",
         prefix: "PersistentBodyguard-v",
         suffix: ".zip",
@@ -830,7 +835,9 @@ impl App {
         self.check_mods(ctx);
     }
 
-    /// One thumbnail per mod. Cached in `%LOCALAPPDATA%\Leonida Trainer`, so it is fetched once.
+    /// One thumbnail per mod: the repository card image, else the author's avatar, else nothing and
+    /// the row keeps its initials tile. Only real images are cached, so a bad answer is retried next
+    /// time instead of being remembered.
     fn fetch_art(&mut self, ctx: &egui::Context) {
         for (index, entry) in MODS.iter().enumerate() {
             if self.art[index].asked || self.art[index].texture.is_some() {
@@ -842,24 +849,32 @@ impl App {
             let repo = entry.repo;
             std::thread::spawn(move || {
                 let cache = data_dir().join(format!("mod-art-{index}.png"));
-                let result = if let Ok(bytes) = std::fs::read(&cache) {
-                    Ok(bytes)
-                } else {
-                    let owner = repo.split('/').next().unwrap_or_default().to_string();
-                    let og = http_get_with_timeout(&format!("https://opengraph.githubassets.com/1/{repo}"), 20);
-                    let bytes = match og {
-                        Ok(bytes) => Ok(bytes),
-                        Err(_) => http_get_with_timeout(
-                            &format!("https://github.com/{owner}.png?size=160"),
-                            20,
-                        ),
-                    };
-                    if let Ok(bytes) = &bytes {
-                        let _ = std::fs::create_dir_all(data_dir());
-                        let _ = std::fs::write(&cache, bytes);
+                if let Ok(bytes) = std::fs::read(&cache) {
+                    if looks_like_image(&bytes) {
+                        send(&tx, Msg::ModArt(index, Ok(bytes)));
+                        ctx.request_repaint();
+                        return;
                     }
-                    bytes
-                };
+                    let _ = std::fs::remove_file(&cache);
+                }
+
+                let owner = repo.split('/').next().unwrap_or_default().to_string();
+                let mut result = Err("no picture".to_string());
+                for url in [
+                    format!("https://opengraph.githubassets.com/1/{repo}"),
+                    format!("https://github.com/{owner}.png?size=160"),
+                ] {
+                    match http_get_with_timeout(&url, 20) {
+                        Ok(bytes) if looks_like_image(&bytes) => {
+                            let _ = std::fs::create_dir_all(data_dir());
+                            let _ = std::fs::write(&cache, &bytes);
+                            result = Ok(bytes);
+                            break;
+                        }
+                        Ok(_) => continue,
+                        Err(e) => result = Err(e),
+                    }
+                }
                 send(&tx, Msg::ModArt(index, result));
                 ctx.request_repaint();
             });
@@ -1373,6 +1388,11 @@ fn load_png(ctx: &egui::Context, bytes: &[u8], name: &str) -> Option<TextureHand
     Some(ctx.load_texture(name, pixels, TextureOptions::LINEAR))
 }
 
+/// PNG, JPEG or GIF magic bytes: enough to reject an error page before it is cached or decoded.
+fn looks_like_image(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+}
+
 /// Mod thumbnails arrive as wide social cards or square avatars; both are cropped to a 96 px square
 /// and only ever drawn at 48 px, so the texture stays tiny.
 fn load_tile(ctx: &egui::Context, bytes: &[u8], name: &str) -> Option<TextureHandle> {
@@ -1873,7 +1893,7 @@ impl App {
                 ui.horizontal(|ui| {
                     let (rect, _) =
                         ui.allocate_exact_size(egui::vec2(52.0, 52.0), egui::Sense::hover());
-                    paint_tile(ui.painter(), rect, entry.name, ACCENT, texture.as_ref());
+                    paint_tile(ui.painter(), rect, entry.name, entry.tint, texture.as_ref());
                     ui.add_space(2.0);
 
                     ui.vertical(|ui| {
