@@ -3,6 +3,41 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.2.1] - 2026-12-20
+
+The setup was rebuilt from scratch as one plain page, and the features got an audit.
+
+### Changed
+- **Simple layout.** One scrollable page with plain egui widgets instead of the painted cards and
+  tab bar: *1 Game folder*, *2 Trainer*, *3 Community mods*, *4 After installing*. egui now owns the
+  layout, so text cannot overlap, run under a button, or be clipped at any window size, and the
+  window works down to 560 × 460.
+- Default egui fonts and widgets (no bundled display font, no background image), one accent colour
+  and plain labels — readable instead of decorated.
+- The window remembers the last folder and keeps `setup.log` in `%LOCALAPPDATA%\Leonida Trainer\`.
+
+### Added
+- **Install ViceHook** button in the mods section: two of the four mods need it, so the setup now
+  fetches `0x000NULL/vicehook` and writes `mods\ViceHook.dll` + `mods\ViceMenu.asi` itself.
+- `Retry` per mod, and a "try the mod checks again" action when GitHub was unreachable.
+
+### Fixed
+- **Duplicate button ids:** every button was keyed on its label, so the four `INSTALL` buttons in
+  the mods tab shared one id (clicks and hover could land on the wrong one, and egui logged
+  duplicate ids). Buttons are now ordinary widgets with unique ids.
+- Archive handling: a `mods/` or `payload/` folder anywhere in the zip is found (not only at the
+  root), paths are rejected if they are absolute or contain `..`, and an entry named exactly like
+  the folder no longer panics.
+- A mod releasing without a `mods/` folder falls back to unpacking the archive root instead of
+  failing with "the archive has no mods/ folder inside".
+- Prerelease and draft releases are skipped when looking for the newest trainer or setup, so the
+  rolling `latest-build` prerelease can no longer be picked.
+- Downloading the Visual C++ runtime no longer blocks the window, and a failed automatic install now
+  has a working manual button.
+- Self-update: the downloaded file is checked to be a real program before the swap starts, the swap
+  retries for a minute instead of guessing two seconds, and a read-only folder gives a clear message.
+- A crash or panic now writes to `setup.log` instead of leaving a window that silently closes.
+
 ## [1.2.0] - 2026-12-20
 
 Setup: self-update, a community mods tab, and a typography pass.

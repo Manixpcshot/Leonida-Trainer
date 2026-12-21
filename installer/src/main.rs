@@ -1,82 +1,70 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Leonida Trainer setup.
 //!
-//! Flow: point it at your Vodka launcher folder, then install the trainer either from the build
-//! bundled inside this exe (offline) or by downloading the newest release from GitHub (online).
-//! A second tab installs a few well-known community mods from their own GitHub releases, and the
-//! setup updates itself from this project's releases.
+//! One page, top to bottom: pick the launcher folder, install the trainer (bundled build or the
+//! newest release), install a few community mods, done. The setup also updates itself from this
+//! project's releases.
+//!
+//! The window is built from plain egui widgets (labels, buttons, text fields, groups) on purpose:
+//! egui then owns the layout, so nothing can overlap or run under a button at any window size.
 #![cfg_attr(all(not(debug_assertions), windows), windows_subsystem = "windows")]
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 
 use eframe::egui::{
-    self, Align2, Color32, FontData, FontDefinitions, FontFamily, FontId, Painter, Pos2, Rect, Sense,
-    Stroke, TextureHandle, TextureOptions, Vec2,
+    self, Color32, FontFamily, FontId, RichText, TextStyle, TextureHandle, TextureOptions,
 };
 
-// ---------------------------------------------------------------- embedded assets
+// ---------------------------------------------------------------- constants
 
-const BG_BYTES: &[u8] = include_bytes!("../assets/background.png");
+/// Logo shown next to the title. Optional: the window still works if it cannot be decoded.
 const LOGO_BYTES: &[u8] = include_bytes!("../../assets/logo.png");
-const FONT_DISPLAY: &[u8] = include_bytes!("../../tools/fonts/Audiowide.ttf");
-const FONT_MONO: &[u8] = include_bytes!("../../tools/fonts/ShareTechMono.ttf");
 
-/// Written next to the exe by the packaging step; empty when built without a payload.
-const PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload_leonida.asi"));
-const PAYLOAD_VERSION: &str = include_str!(concat!(env!("OUT_DIR"), "/payload_version.txt"));
+/// Written next to the payload by the packaging step; empty when built without a payload.
+const PAYLOAD: &[u8] = include_bytes!(concat!(env!(
+    "OUT_DIR"
+), "/payload_leonida.asi"));
+const PAYLOAD_VERSION: &str = include_str!(concat!(
+    env!("OUT_DIR"),
+    "/payload_version.txt"
+));
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const REPO: &str = "Manixpcshot/Leonida-Trainer";
-const RELEASES_API: &str = "https://api.github.com/repos/Manixpcshot/Leonida-Trainer/releases";
-const VC_REDIST_URL: &str = "https://aka.ms/vs/17/release/vc_redist.x64.exe";
+const REPO_URL: &str = "https://github.com/Manixpcshot/Leonida-Trainer";
+const TRAINER_PREFIX: &str = "LeonidaTrainer-v";
+const TRAINER_SUFFIX: &str = "-win64.zip";
+const SETUP_PREFIX: &str = "LeonidaTrainer-Setup-v";
+const SETUP_SUFFIX: &str = ".exe";
 const ASI_LOADER_API: &str = "https://api.github.com/repos/ThirteenAG/Ultimate-ASI-Loader/releases/latest";
+const VICEHOOK_REPO: &str = "0x000NULL/vicehook";
+const VICEHOOK_PREFIX: &str = "ViceHook-";
+const VICEHOOK_SUFFIX: &str = "-windows-x64.zip";
+const VC_REDIST_URL: &str = "https://aka.ms/vs/17/release/vc_redist.x64.exe";
+const VC_REDIST_PAGE: &str = "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist";
 const USER_AGENT: &str = "LeonidaTrainer-Setup";
-const SETUP_ASSET_PREFIX: &str = "LeonidaTrainer-Setup-v";
-const SETUP_ASSET_SUFFIX: &str = ".exe";
 
-// ---------------------------------------------------------------- palette
+const ACCENT: Color32 = Color32::from_rgb(88, 150, 255);
+const OK: Color32 = Color32::from_rgb(94, 201, 130);
+const WARN: Color32 = Color32::from_rgb(226, 176, 74);
+const ERR: Color32 = Color32::from_rgb(232, 106, 116);
+const DIM: Color32 = Color32::from_rgb(150, 156, 168);
 
-const PINK: Color32 = Color32::from_rgb(255, 42, 133);
-const CYAN: Color32 = Color32::from_rgb(65, 200, 255);
-const AMBER: Color32 = Color32::from_rgb(255, 196, 77);
-const GOOD: Color32 = Color32::from_rgb(126, 236, 176);
-const BAD: Color32 = Color32::from_rgb(255, 126, 146);
-const TEXT: Color32 = Color32::from_rgb(241, 239, 249);
-const DIM: Color32 = Color32::from_rgb(178, 171, 200);
-const FAINT: Color32 = Color32::from_rgb(140, 133, 164);
-
-fn display_family() -> FontFamily {
-    FontFamily::Name("display".into())
-}
-
-fn mono_family() -> FontFamily {
-    FontFamily::Name("mono".into())
-}
-
-fn display(size: f32) -> FontId {
-    FontId::new(size, display_family())
-}
-
-fn mono(size: f32) -> FontId {
-    FontId::new(size, mono_family())
-}
-
-fn body(size: f32) -> FontId {
-    FontId::proportional(size)
-}
-
-// ---------------------------------------------------------------- release helpers
+// ---------------------------------------------------------------- releases
 
 #[derive(Clone, Debug)]
 struct Release {
     tag: String,
-    asset_name: String,
-    asset_url: String,
+    name: String,
+    url: String,
     size: u64,
 }
 
+/// Finds the first asset of the newest release that matches `prefix…suffix`.
 fn pick_asset(json: &[u8], prefix: &str, suffix: &str) -> Option<Release> {
     let value: serde_json::Value = serde_json::from_slice(json).ok()?;
     let entries = match value {
@@ -84,43 +72,41 @@ fn pick_asset(json: &[u8], prefix: &str, suffix: &str) -> Option<Release> {
         other => vec![other],
     };
     for rel in entries {
-        if rel["draft"].as_bool().unwrap_or(false) {
+        if rel["draft"].as_bool().unwrap_or(false) || rel["prerelease"].as_bool().unwrap_or(false) {
             continue;
         }
         let tag = rel["tag_name"].as_str().unwrap_or_default().to_string();
-        if let Some(assets) = rel["assets"].as_array() {
-            for asset in assets {
-                let name = asset["name"].as_str().unwrap_or_default();
-                if name.starts_with(prefix) && name.ends_with(suffix) {
-                    return Some(Release {
-                        tag: tag.clone(),
-                        asset_name: name.to_string(),
-                        asset_url: asset["browser_download_url"].as_str().unwrap_or_default().to_string(),
-                        size: asset["size"].as_u64().unwrap_or(0),
-                    });
-                }
+        for asset in rel["assets"].as_array()? {
+            let name = asset["name"].as_str().unwrap_or_default();
+            if name.starts_with(prefix) && name.ends_with(suffix) {
+                return Some(Release {
+                    tag: tag.clone(),
+                    name: name.to_string(),
+                    url: asset["browser_download_url"].as_str().unwrap_or_default().to_string(),
+                    size: asset["size"].as_u64().unwrap_or(0),
+                });
             }
         }
     }
     None
 }
 
-/// Newest stable release of `repo` that carries an asset matching `prefix…suffix`.
 fn fetch_asset(repo: &str, prefix: &str, suffix: &str) -> Result<Release, String> {
-    let latest = http_get(&format!("https://api.github.com/repos/{repo}/releases/latest"));
-    if let Ok(bytes) = latest {
+    let latest = format!("https://api.github.com/repos/{repo}/releases/latest");
+    if let Ok(bytes) = http_get(&latest) {
         if let Some(rel) = pick_asset(&bytes, prefix, suffix) {
             return Ok(rel);
         }
     }
     let list = http_get(&format!("https://api.github.com/repos/{repo}/releases?per_page=20"))?;
-    pick_asset(&list, prefix, suffix).ok_or_else(|| format!("no matching asset in {repo}"))
+    pick_asset(&list, prefix, suffix)
+        .ok_or_else(|| format!("no release with a {prefix}…{suffix} file in {repo}"))
 }
 
 fn version_tuple(text: &str) -> (u32, u32, u32) {
-    let clean = text.trim_start_matches('v');
-    let mut parts = clean.split('.').map(|p| {
-        p.chars()
+    let clean = text.trim().trim_start_matches('v');
+    let mut parts = clean.split('.').map(|part| {
+        part.chars()
             .take_while(|c| c.is_ascii_digit())
             .collect::<String>()
             .parse::<u32>()
@@ -141,88 +127,108 @@ fn asset_version(asset: &str, prefix: &str, suffix: &str) -> String {
         .to_string()
 }
 
+/// Keeps a long error message to one short line for the mods table.
+fn short(text: &str) -> String {
+    let flat = text.replace('\n', " ").replace('\r', " ");
+    if flat.chars().count() <= 52 {
+        return flat;
+    }
+    let mut cut: String = flat.chars().take(50).collect();
+    cut.push('…');
+    cut
+}
+
+fn mb(bytes: u64) -> String {
+    if bytes >= 1_048_576 {
+        format!("{:.0} MB", bytes as f64 / 1_048_576.0)
+    } else if bytes > 0 {
+        format!("{:.0} KB", bytes as f64 / 1024.0)
+    } else {
+        "size unknown".to_string()
+    }
+}
+
 // ---------------------------------------------------------------- mods catalog
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ModMode {
-    /// Entries under `mods/` in the zip go straight into the launcher's `mods` folder.
-    ModsFolder,
-    /// Entries under `payload/` go into the launcher's `mods` folder (GTM PC package).
-    PayloadFolder,
-    /// The zip carries its own installer; unpack it into a helper folder and open it.
-    ManualInstaller,
+    /// Everything under a `mods/` (or `payload/`) folder goes into the launcher's `mods`.
+    IntoMods,
+    /// The archive carries its own installer: unpack it to a helper folder and open that folder.
+    OwnInstaller,
 }
 
+#[derive(Clone, Copy)]
 struct ModEntry {
     name: &'static str,
     author: &'static str,
     repo: &'static str,
-    asset_prefix: &'static str,
-    asset_suffix: &'static str,
+    prefix: &'static str,
+    suffix: &'static str,
     mode: ModMode,
+    vicehook: bool,
     blurb: &'static str,
     note: &'static str,
     key: &'static str,
 }
 
-/// Community mods that ship a ready-made archive on their own GitHub releases. Nothing is
-/// bundled here: the setup downloads the official asset and unpacks it the way each mod
-/// documents, so the authors keep control of their files and licenses.
+/// Community mods that publish a ready-made archive on their own GitHub releases. Nothing is
+/// bundled here: the setup downloads the official file and unpacks it the way each mod documents,
+/// so the authors stay in control of their files and their licenses.
+///
+/// To add a mod, add one entry here. `prefix`/`suffix` select the asset inside the release.
 const MODS: [ModEntry; 4] = [
     ModEntry {
         name: "GrandTheftMenu",
         author: "APOTHEKKER",
         repo: "APOTHEKKER/GrandTheftMenu",
-        asset_prefix: "GTM_v",
-        asset_suffix: "_PC-XBOX.zip",
-        mode: ModMode::PayloadFolder,
-        blurb: "Full menu for the Xbox 1.0.2.1 build on Vodka/Larp: 325 vehicles, 111 weapons, money, models, missions.",
-        note: "Installs GTM_Host.dll + mods\\GTM\\plugins\\GTM_PC.asi",
+        prefix: "GTM_v",
+        suffix: "_PC-XBOX.zip",
+        mode: ModMode::IntoMods,
+        vicehook: false,
+        blurb: "Menu with vehicles, weapons, money and missions for the Xbox 1.0.2.1 build on Vodka.",
+        note: "Installs GTM_Host.dll and mods\\GTM\\plugins\\GTM_PC.asi",
         key: "F5",
     },
     ModEntry {
         name: "Leonida Map Tracker",
         author: "Dimouch-Mod",
         repo: "dimouch-design/Leonida-Map-Tracker",
-        asset_prefix: "Leonida-Map-Tracker-",
-        asset_suffix: ".zip",
-        mode: ModMode::ModsFolder,
-        blurb: "4,000+ collectible markers on the game map, auto-ticks what you find, nearest-item GPS routes.",
-        note: "Needs ViceHook 0.10+ (or VISE) in the same mods folder",
+        prefix: "Leonida-Map-Tracker-",
+        suffix: ".zip",
+        mode: ModMode::IntoMods,
+        vicehook: true,
+        blurb: "Collectible markers on the map, auto-ticking, with routes to the nearest one.",
+        note: "Needs ViceHook 0.10+ in the same mods folder (VISE also works)",
         key: "N",
     },
     ModEntry {
         name: "Real Car Logos",
         author: "robin00795",
         repo: "robin00795/gta6-real-car-logos",
-        asset_prefix: "Vrais-Logos-Voitures-",
-        asset_suffix: ".zip",
-        mode: ModMode::ManualInstaller,
-        blurb: "Real badges on cars and steering wheels plus 149 real vehicle names in 13 languages.",
-        note: "245 MB zip · runs its own Installer.bat · needs ~3 GB free",
-        key: "Installer.bat",
+        prefix: "Vrais-Logos-Voitures-",
+        suffix: ".zip",
+        mode: ModMode::OwnInstaller,
+        vicehook: false,
+        blurb: "Real badges on cars and steering wheels, plus real vehicle names in 13 languages.",
+        note: "~300 MB · needs ~3 GB free · run its own Installer.bat afterwards",
+        key: "-",
     },
     ModEntry {
         name: "Persistent Bodyguard",
         author: "affifuddin-hazam",
         repo: "affifuddin-hazam/persistent-bodyguard",
-        asset_prefix: "PersistentBodyguard-v",
-        asset_suffix: ".zip",
-        mode: ModMode::ModsFolder,
-        blurb: "Hire up to 7 bodyguards that follow you, take orders and come back after a reload.",
+        prefix: "PersistentBodyguard-v",
+        suffix: ".zip",
+        mode: ModMode::IntoMods,
+        vicehook: true,
+        blurb: "Hire up to 7 bodyguards that follow you, take orders and stay hired after a reload.",
         note: "Needs ViceHook 0.10+ in the same mods folder",
         key: "F3",
     },
 ];
 
-impl ModEntry {
-    /// Mods that carry their own installer: the setup unpacks them and opens the folder.
-    fn manual_install(&self) -> bool {
-        matches!(self.mode, ModMode::ManualInstaller)
-    }
-}
-
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Idle,
     Checking,
@@ -237,7 +243,6 @@ struct ModUi {
     version: String,
     size: u64,
     message: String,
-    url: String,
 }
 
 impl ModUi {
@@ -247,53 +252,62 @@ impl ModUi {
             version: String::new(),
             size: 0,
             message: String::new(),
-            url: String::new(),
         }
     }
 }
 
-// ---------------------------------------------------------------- messages from workers
+// ---------------------------------------------------------------- worker messages
 
 enum Msg {
     Log(String),
     Status(String),
     Progress(f32, String),
     Prereq(bool),
-    Remote(Release),
+    Release(Result<Release, String>),
     Done(String),
     Failed(String),
     Update(Option<Release>),
     UpdateDone(String),
     UpdateFailed(String),
-    ModChecked(usize, Result<(String, u64, String), String>),
+    ModChecked(usize, Result<Release, String>),
+    ModsChecked,
     ModDone(usize, Result<String, String>),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Step {
-    Pick,
-    Install,
-    Mods,
-}
+// ---------------------------------------------------------------- files and paths
 
+#[derive(Clone, Copy)]
 struct Target {
     exists: bool,
-    loader: Option<String>,
+    loader: Option<&'static str>,
     exes: usize,
 }
 
 fn inspect(path: &str) -> Target {
-    let p = Path::new(path);
-    let mut out = Target { exists: p.is_dir(), loader: None, exes: 0 };
-    if !out.exists {
+    let mut out = Target {
+        exists: false,
+        loader: None,
+        exes: 0,
+    };
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
         return out;
     }
-    if let Ok(entries) = std::fs::read_dir(p) {
+    let dir = Path::new(trimmed);
+    if !dir.is_dir() {
+        return out;
+    }
+    out.exists = true;
+    if let Ok(entries) = std::fs::read_dir(dir) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
             let lower = name.to_ascii_lowercase();
             if matches!(lower.as_str(), "dinput8.dll" | "winmm.dll" | "version.dll") {
-                out.loader = Some(name);
+                out.loader = Some(match lower.as_str() {
+                    "winmm.dll" => "winmm.dll",
+                    "version.dll" => "version.dll",
+                    _ => "dinput8.dll",
+                });
             }
             if lower.ends_with(".exe") {
                 out.exes += 1;
@@ -303,35 +317,69 @@ fn inspect(path: &str) -> Target {
     out
 }
 
-/// The folder a runner keeps its `mods` folder in. Vodka/MiniXS keep it next to the exe, the
-/// LarpCity family next to `bin`, so a pick that lands inside `bin` steps up one level.
-fn launcher_root(path: &Path) -> PathBuf {
-    let is_bin = path
+/// The folder that holds `mods`. Vodka and MiniXS keep it next to the exe, the Larp family next to
+/// `bin`, so a folder picked as `…\bin` steps up one level.
+fn launcher_root(path: &str) -> PathBuf {
+    let picked = PathBuf::from(path.trim());
+    let is_bin = picked
         .file_name()
         .map(|n| n.eq_ignore_ascii_case("bin"))
         .unwrap_or(false);
-    if is_bin {
-        if let Some(parent) = path.parent() {
-            return parent.to_path_buf();
-        }
+    match (is_bin, picked.parent()) {
+        (true, Some(parent)) => parent.to_path_buf(),
+        _ => picked,
     }
-    path.to_path_buf()
 }
 
-fn mods_dir(root: &Path) -> PathBuf {
-    root.join("mods")
+fn mods_dir(path: &str) -> PathBuf {
+    launcher_root(path).join("mods")
 }
 
-fn vicehook_present(root: &Path) -> bool {
-    mods_dir(root).join("ViceHook.dll").is_file()
+fn vicehook_present(path: &str) -> bool {
+    mods_dir(path).join("ViceHook.dll").is_file()
 }
 
-// ---------------------------------------------------------------- networking helpers
+fn data_dir() -> PathBuf {
+    std::env::var("LOCALAPPDATA")
+        .map(|base| PathBuf::from(base).join("Leonida Trainer"))
+        .unwrap_or_else(|_| std::env::temp_dir().join("Leonida Trainer"))
+}
+
+fn append_log(line: &str) {
+    let dir = data_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("setup.log"))
+    {
+        let _ = writeln!(file, "{line}");
+    }
+}
+
+fn last_folder() -> Option<String> {
+    let text = std::fs::read_to_string(data_dir().join("setup-last-folder.txt")).ok()?;
+    let text = text.trim().to_string();
+    (!text.is_empty()).then_some(text)
+}
+
+fn remember_folder(path: &str) {
+    let dir = data_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join("setup-last-folder.txt"), path.trim());
+}
+
+// ---------------------------------------------------------------- network
 
 fn http_get(url: &str) -> Result<Vec<u8>, String> {
+    http_get_with_timeout(url, 60)
+}
+
+fn http_get_with_timeout(url: &str, seconds: u64) -> Result<Vec<u8>, String> {
     let response = ureq::get(url)
         .set("User-Agent", USER_AGENT)
         .set("Accept", "application/vnd.github+json")
+        .timeout(Duration::from_secs(seconds))
         .call()
         .map_err(|e| format!("{url}: {e}"))?;
     let mut buf = Vec::new();
@@ -342,221 +390,344 @@ fn http_get(url: &str) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
+/// Large files (mod archives, the new setup) get a much bigger budget than the JSON calls.
+fn http_download(url: &str) -> Result<Vec<u8>, String> {
+    http_get_with_timeout(url, 1800)
+}
+
 fn send(tx: &Sender<Msg>, msg: Msg) {
     let _ = tx.send(msg);
 }
 
+// ---------------------------------------------------------------- archives
+
+fn open_zip(bytes: &[u8]) -> Result<zip::ZipArchive<std::io::Cursor<&[u8]>>, String> {
+    zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("not a zip file: {e}"))
+}
+
 fn asi_from_zip(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let mut archive =
-        zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("bad zip: {e}"))?;
-    for i in 0..archive.len() {
-        let mut file = archive.by_index(i).map_err(|e| format!("bad zip entry: {e}"))?;
-        let name = file.name().to_ascii_lowercase();
-        if name.ends_with("leonidatrainer.asi") {
+    let mut archive = open_zip(bytes)?;
+    for index in 0..archive.len() {
+        let mut file = archive
+            .by_index(index)
+            .map_err(|e| format!("broken zip entry: {e}"))?;
+        if file.name().to_ascii_lowercase().ends_with("leonidatrainer.asi") {
             let mut out = Vec::new();
-            file.read_to_end(&mut out).map_err(|e| format!("read .asi: {e}"))?;
+            file.read_to_end(&mut out)
+                .map_err(|e| format!("could not read the .asi: {e}"))?;
             return Ok(out);
         }
     }
-    Err("the archive has no LeonidaTrainer.asi inside".to_string())
+    Err("that archive does not contain LeonidaTrainer.asi".to_string())
 }
 
-fn write_asi(dir: &Path, bytes: &[u8], version: &str) -> Result<PathBuf, String> {
-    if bytes.is_empty() {
-        return Err("the payload is empty".to_string());
+fn file_from_zip(bytes: &[u8], wanted: &str) -> Result<Vec<u8>, String> {
+    let mut archive = open_zip(bytes)?;
+    for index in 0..archive.len() {
+        let mut file = archive
+            .by_index(index)
+            .map_err(|e| format!("broken zip entry: {e}"))?;
+        let name = file.name().replace('\\', "/");
+        let base = name.rsplit('/').next().unwrap_or_default().to_ascii_lowercase();
+        if base == wanted.to_ascii_lowercase() {
+            let mut out = Vec::new();
+            file.read_to_end(&mut out)
+                .map_err(|e| format!("could not read {wanted}: {e}"))?;
+            return Ok(out);
+        }
     }
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let target = dir.join("LeonidaTrainer.asi");
-    if target.exists() {
-        let _ = std::fs::copy(&target, dir.join("LeonidaTrainer.asi.bak"));
-    }
-    std::fs::write(&target, bytes).map_err(|e| format!("{}: {e}", target.display()))?;
-    let _ = std::fs::write(dir.join("LeonidaTrainer-version.txt"), format!("v{version}\n"));
-    Ok(target)
+    Err(format!("the archive does not contain {wanted}"))
 }
 
-/// Unpacks the entries of `zip_bytes` that live under `strip` (case-insensitive, "" = all) into
-/// `dest`, keeping the folder structure. Returns the number of files written.
-fn unzip_into(zip_bytes: &[u8], strip: &str, dest: &Path) -> Result<usize, String> {
-    let mut archive =
-        zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).map_err(|e| format!("bad zip: {e}"))?;
+/// Normalises one archive entry into a relative path, or `None` when it is unsafe to write.
+fn safe_relative(raw: &str) -> Option<String> {
+    let unified = raw.replace('\\', "/");
+    let trimmed = unified.trim_start_matches("./");
+    if trimmed.is_empty() {
+        return None;
+    }
+    // Reject absolute paths and anything that could climb out of the destination.
+    if trimmed.starts_with('/') || trimmed.contains(':') {
+        return None;
+    }
+    if trimmed.split('/').any(|part| part == "..") {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+/// Index of the first path segment equal to `needle` (case-insensitive).
+fn segment_position(path: &str, needle: &str) -> Option<(usize, usize)> {
+    let mut offset = 0usize;
+    for part in path.split('/') {
+        let start = offset;
+        offset += part.len() + 1;
+        if part.eq_ignore_ascii_case(needle) {
+            return Some((start, start + part.len() + 1));
+        }
+    }
+    None
+}
+
+/// Which part of an archive to unpack.
+#[derive(Clone, Copy)]
+enum Take {
+    /// Every file, keeping the folder structure.
+    Everything,
+    /// Everything inside a folder called `name`, at any depth (a mod's `mods/` or `payload/`).
+    Folder(&'static str),
+    /// Only files that sit directly in the archive root.
+    RootFiles,
+}
+
+/// Writes the part of `bytes` selected by `take` into `dest`. Returns how many files were written.
+fn unzip_into(bytes: &[u8], take: Take, dest: &Path) -> Result<usize, String> {
+    let mut archive = open_zip(bytes)?;
     std::fs::create_dir_all(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
-    let strip = strip.to_ascii_lowercase();
     let mut written = 0usize;
-    for i in 0..archive.len() {
-        let mut file = match archive.by_index(i) {
-            Ok(f) => f,
+    for index in 0..archive.len() {
+        let mut file = match archive.by_index(index) {
+            Ok(file) => file,
             Err(_) => continue,
         };
         if file.is_dir() {
             continue;
         }
-        let raw = file.name().replace('\\', "/");
-        let lower = raw.to_ascii_lowercase();
-        let rel = if strip.is_empty() {
-            raw.clone()
-        } else if lower.starts_with(&strip) {
-            raw[strip.len()..].to_string()
-        } else {
+        let Some(relative) = safe_relative(file.name()) else {
             continue;
         };
-        if rel.is_empty() || rel.contains("..") {
+        let rest = match take {
+            Take::Everything => relative.clone(),
+            Take::Folder(name) => match segment_position(&relative, name) {
+                Some((_, end)) => relative.get(end..).unwrap_or_default().to_string(),
+                None => continue,
+            },
+            Take::RootFiles => match relative.contains('/') {
+                false => relative.clone(),
+                true => continue,
+            },
+        };
+        if rest.is_empty() {
             continue;
         }
-        let out = dest.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+        let out = dest.join(rest.replace('/', std::path::MAIN_SEPARATOR_STR));
         if let Some(parent) = out.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
         let mut buf = Vec::new();
-        file.read_to_end(&mut buf).map_err(|e| format!("{}: {e}", raw))?;
+        file.read_to_end(&mut buf)
+            .map_err(|e| format!("{}: {e}", relative))?;
         std::fs::write(&out, buf).map_err(|e| format!("{}: {e}", out.display()))?;
         written += 1;
     }
     Ok(written)
 }
 
+/// Tries the documented layout first (`mods/`, then `payload/`), then the files sitting in the
+/// archive root. Never unpacks unrelated folders into somebody's game.
+fn unzip_for_mod(bytes: &[u8], dest: &Path) -> Result<(usize, &'static str), String> {
+    let mut last_error = String::new();
+    for (take, label) in [
+        (Take::Folder("mods"), "mods/"),
+        (Take::Folder("payload"), "payload/"),
+        (Take::RootFiles, "the archive root"),
+    ] {
+        match unzip_into(bytes, take, dest) {
+            Ok(0) => {}
+            Ok(count) => return Ok((count, label)),
+            Err(e) => last_error = e,
+        }
+    }
+    Err(if last_error.is_empty() {
+        "nothing installable inside that archive".to_string()
+    } else {
+        last_error
+    })
+}
+
+fn write_asi(dir: &Path, bytes: &[u8], version: &str) -> Result<PathBuf, String> {
+    if bytes.is_empty() {
+        return Err("this setup was built without a trainer to install".to_string());
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let target = dir.join("LeonidaTrainer.asi");
+    if target.is_file() {
+        let backup = dir.join("LeonidaTrainer.asi.bak");
+        std::fs::copy(&target, &backup).map_err(|e| format!("{}: {e}", backup.display()))?;
+    }
+    std::fs::write(&target, bytes).map_err(|e| format!("{}: {e}", target.display()))?;
+    let _ = std::fs::write(
+        dir.join("LeonidaTrainer-version.txt"),
+        format!("v{version}\r\n"),
+    );
+    Ok(target)
+}
+
+// ---------------------------------------------------------------- prerequisites
+
 fn vc_runtime_present() -> bool {
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
-    let sys = Path::new(&root).join("System32");
-    ["vcruntime140.dll", "msvcp140.dll"].iter().all(|f| sys.join(f).is_file())
+    let system32 = Path::new(&root).join("System32");
+    ["vcruntime140.dll", "msvcp140.dll"]
+        .iter()
+        .all(|dll| system32.join(dll).is_file())
 }
 
 fn install_vc_runtime(tx: &Sender<Msg>) -> bool {
     if vc_runtime_present() {
+        send(tx, Msg::Log("Visual C++ runtime: already installed".into()));
         return true;
     }
     send(tx, Msg::Status("Installing the Visual C++ runtime…".into()));
-    let temp = std::env::temp_dir().join("vc_redist.x64.exe");
-    let bytes = match http_get(VC_REDIST_URL) {
-        Ok(b) => b,
+    let bytes = match http_download(VC_REDIST_URL) {
+        Ok(bytes) => bytes,
         Err(e) => {
-            send(tx, Msg::Log(format!("could not download the VC++ runtime: {e}")));
+            send(tx, Msg::Log(format!("VC++ runtime download failed: {e}")));
             return false;
         }
     };
-    if let Err(e) = std::fs::write(&temp, &bytes) {
-        send(tx, Msg::Log(format!("could not write {}: {e}", temp.display())));
+    let installer = std::env::temp_dir().join("vc_redist.x64.exe");
+    if let Err(e) = std::fs::write(&installer, &bytes) {
+        send(tx, Msg::Log(format!("{}: {e}", installer.display())));
         return false;
     }
     send(tx, Msg::Log("running vc_redist.x64.exe /install /quiet".into()));
-    let ok = std::process::Command::new(&temp)
+    let ok = std::process::Command::new(&installer)
         .args(["/install", "/quiet", "/norestart"])
         .status()
-        .map(|s| s.success())
+        .map(|status| status.success())
         .unwrap_or(false);
-    let _ = std::fs::remove_file(&temp);
+    let _ = std::fs::remove_file(&installer);
     ok && vc_runtime_present()
+}
+
+fn open_in_shell(target: &str) {
+    let _ = std::process::Command::new("cmd")
+        .args(["/C", "start", "", target])
+        .spawn();
+}
+
+fn reveal(path: &Path) {
+    let _ = std::process::Command::new("explorer").arg(path).spawn();
 }
 
 // ---------------------------------------------------------------- app
 
 struct App {
-    bg: Option<TextureHandle>,
     logo: Option<TextureHandle>,
-    step: Step,
     path: String,
     target: Target,
     prereq: Option<bool>,
-    prereq_running: bool,
+    prereq_busy: bool,
     release: Option<Release>,
-    release_state: &'static str,
-    busy: bool,
+    release_error: String,
+    release_busy: bool,
+    update: Option<Release>,
+    update_state: String,
+    update_busy: bool,
+    close_after_update: bool,
+    job: Option<String>,
     progress: f32,
     status: String,
     log: Vec<String>,
     mods: Vec<ModUi>,
     mods_checked: bool,
-    update: Option<Release>,
-    update_busy: bool,
-    update_message: String,
-    close_after_update: bool,
     rx: Receiver<Msg>,
     tx: Sender<Msg>,
 }
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        install_fonts(&cc.egui_ctx);
-        let mut style = (*cc.egui_ctx.style()).clone();
-        style.visuals.dark_mode = true;
-        style.visuals.override_text_color = Some(TEXT);
-        cc.egui_ctx.set_style(style);
-
+        style(&cc.egui_ctx);
         let (tx, rx) = channel();
-        let bg = load_png(&cc.egui_ctx, BG_BYTES, "bg");
-        let logo = load_png(&cc.egui_ctx, LOGO_BYTES, "logo");
+
+        let path = std::env::var("LEONIDATRAINER_DIR")
+            .ok()
+            .or_else(last_folder)
+            .unwrap_or_default();
 
         let mut app = Self {
-            bg,
-            logo,
-            step: Step::Pick,
-            path: std::env::var("LEONIDATRAINER_DIR").unwrap_or_default(),
-            target: Target { exists: false, loader: None, exes: 0 },
+            logo: load_png(&cc.egui_ctx, LOGO_BYTES),
+            target: inspect(&path),
+            path,
             prereq: None,
-            prereq_running: false,
+            prereq_busy: false,
             release: None,
-            release_state: "not checked",
-            busy: false,
+            release_error: String::new(),
+            release_busy: false,
+            update: None,
+            update_state: String::new(),
+            update_busy: false,
+            close_after_update: false,
+            job: None,
             progress: 0.0,
-            status: "Point the setup at your Vodka launcher folder.".into(),
+            status: "Ready. Point the setup at your Vodka launcher folder.".into(),
             log: Vec::new(),
             mods: MODS.iter().map(|_| ModUi::new()).collect(),
             mods_checked: false,
-            update: None,
-            update_busy: false,
-            update_message: String::new(),
-            close_after_update: false,
             rx,
             tx,
         };
-        app.target = inspect(&app.path);
+
         app.push_log(format!(
-            "setup {} · offline payload v{}",
-            env!("CARGO_PKG_VERSION"),
+            "setup v{VERSION} · bundled trainer v{}",
             PAYLOAD_VERSION.trim()
         ));
         if PAYLOAD.is_empty() {
-            app.push_log("this exe carries no offline payload (built without one)".into());
+            app.push_log("this setup has no bundled trainer (built without a payload)".into());
         }
-        app.check_prereq(&cc.egui_ctx);
-        app.check_self_update(&cc.egui_ctx);
+        let ctx = cc.egui_ctx.clone();
+        app.check_prereq(&ctx);
+        app.check_update(&ctx);
+        app.check_mods(&ctx);
         app
     }
 
+    // ------------------------------------------------------------ helpers
+
     fn push_log(&mut self, line: String) {
+        append_log(&line);
         self.log.push(line);
-        if self.log.len() > 200 {
+        if self.log.len() > 400 {
             self.log.remove(0);
         }
     }
 
+    fn folder(&self) -> Option<PathBuf> {
+        let trimmed = self.path.trim();
+        if trimmed.is_empty() || !self.target.exists {
+            return None;
+        }
+        Some(PathBuf::from(trimmed))
+    }
+
+    fn refresh_target(&mut self) {
+        self.target = inspect(&self.path);
+    }
+
+    // ------------------------------------------------------------ background work
+
     fn check_prereq(&mut self, ctx: &egui::Context) {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
-        self.prereq_running = true;
+        self.prereq_busy = true;
         std::thread::spawn(move || {
-            if vc_runtime_present() {
-                send(&tx, Msg::Log("Visual C++ runtime: already installed".into()));
-                send(&tx, Msg::Prereq(true));
-            } else {
-                send(&tx, Msg::Log("Visual C++ runtime: missing, fetching it".into()));
-                let ok = install_vc_runtime(&tx);
-                send(&tx, Msg::Prereq(ok));
-            }
+            let ok = install_vc_runtime(&tx);
+            send(&tx, Msg::Prereq(ok));
             ctx.request_repaint();
         });
     }
 
-    /// Looks for a newer setup exe in this project's releases. Silent when up to date.
-    fn check_self_update(&mut self, ctx: &egui::Context) {
+    /// Shows a button in the header when a newer setup is published.
+    fn check_update(&mut self, ctx: &egui::Context) {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let found = fetch_asset(REPO, SETUP_ASSET_PREFIX, SETUP_ASSET_SUFFIX)
+            let found = fetch_asset(REPO, SETUP_PREFIX, SETUP_SUFFIX)
                 .ok()
-                .filter(|rel| {
-                    version_tuple(&asset_version(&rel.asset_name, SETUP_ASSET_PREFIX, SETUP_ASSET_SUFFIX))
-                        > version_tuple(env!("CARGO_PKG_VERSION"))
+                .filter(|release| {
+                    let theirs = asset_version(&release.name, SETUP_PREFIX, SETUP_SUFFIX);
+                    version_tuple(&theirs) > version_tuple(VERSION)
                 });
             send(&tx, Msg::Update(found));
             ctx.request_repaint();
@@ -568,119 +739,115 @@ impl App {
             return;
         }
         self.mods_checked = true;
+        for state in &mut self.mods {
+            if state.phase == Phase::Idle || state.phase == Phase::Failed {
+                state.phase = Phase::Checking;
+                state.message.clear();
+            }
+        }
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             for (index, entry) in MODS.iter().enumerate() {
-                send(&tx, Msg::ModChecked(index, Ok((String::new(), 0, String::new()))));
-                let result = fetch_asset(entry.repo, entry.asset_prefix, entry.asset_suffix)
-                    .map(|rel| (rel.tag, rel.size, rel.asset_url));
-                send(&tx, Msg::ModChecked(index, result));
-                ctx.request_repaint();
+                let found = fetch_asset(entry.repo, entry.prefix, entry.suffix);
+                send(&tx, Msg::ModChecked(index, found));
             }
+            send(&tx, Msg::ModsChecked);
+            ctx.request_repaint();
         });
     }
 
-    fn check_online(&mut self, ctx: &egui::Context) {
+    fn retry_mods(&mut self, ctx: &egui::Context) {
+        self.mods_checked = false;
+        self.check_mods(ctx);
+    }
+
+    fn check_release(&mut self, ctx: &egui::Context) {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
-        self.busy = true;
-        self.release_state = "checking GitHub…";
-        send(&self.tx, Msg::Status("Checking GitHub for the latest release…".into()));
+        self.release_busy = true;
+        self.release_error.clear();
+        self.status = "Checking GitHub for the newest release…".into();
         std::thread::spawn(move || {
-            match fetch_asset(REPO, "LeonidaTrainer-v", "-win64.zip") {
-                Ok(rel) => send(&tx, Msg::Remote(rel)),
-                Err(e) => send(&tx, Msg::Failed(format!("release lookup failed: {e}"))),
-            }
+            let found = fetch_asset(REPO, TRAINER_PREFIX, TRAINER_SUFFIX);
+            send(&tx, Msg::Release(found));
             ctx.request_repaint();
         });
     }
 
     fn install_offline(&mut self) {
-        let dir = PathBuf::from(self.path.trim());
-        match write_asi(&dir, PAYLOAD, PAYLOAD_VERSION.trim()) {
+        let Some(folder) = self.folder() else { return };
+        match write_asi(&folder, PAYLOAD, PAYLOAD_VERSION.trim()) {
             Ok(path) => {
-                self.push_log(format!("offline build installed: {}", path.display()));
-                self.status = "Offline build installed.".into();
+                self.push_log(format!("installed the bundled build to {}", path.display()));
+                self.status = "Bundled trainer installed. Press F7 in game.".into();
+                self.refresh_target();
             }
             Err(e) => {
                 self.push_log(format!("offline install failed: {e}"));
-                self.status = "Offline install failed.".into();
+                self.status = format!("Offline install failed: {e}");
             }
         }
     }
 
     fn install_online(&mut self, ctx: &egui::Context) {
-        let Some(rel) = self.release.clone() else { return };
-        let dir = PathBuf::from(self.path.trim());
+        let Some(folder) = self.folder() else { return };
+        let Some(release) = self.release.clone() else { return };
         let tx = self.tx.clone();
         let ctx = ctx.clone();
-        self.busy = true;
-        send(&self.tx, Msg::Status(format!("Downloading {} …", rel.asset_name)));
+        self.job = Some(format!("Downloading {}", release.name));
+        self.progress = 0.05;
+        self.status = format!("Downloading {} …", release.name);
         std::thread::spawn(move || {
-            send(&tx, Msg::Progress(0.15, "downloading release".into()));
-            let zip_bytes = match http_get(&rel.asset_url) {
-                Ok(b) => b,
-                Err(e) => {
-                    send(&tx, Msg::Failed(format!("download failed: {e}")));
-                    ctx.request_repaint();
-                    return;
-                }
-            };
-            send(&tx, Msg::Progress(0.7, "unpacking".into()));
-            match asi_from_zip(&zip_bytes) {
-                Ok(asi) => {
-                    let version = rel.tag.trim_start_matches('v').to_string();
-                    match write_asi(&dir, &asi, &version) {
-                        Ok(path) => {
-                            send(&tx, Msg::Progress(1.0, "installed".into()));
-                            send(&tx, Msg::Done(format!("{} installed from {}", path.display(), rel.tag)));
-                        }
-                        Err(e) => send(&tx, Msg::Failed(e)),
-                    }
-                }
-                Err(e) => send(&tx, Msg::Failed(e)),
+            let result = (|| -> Result<String, String> {
+                send(&tx, Msg::Progress(0.1, "downloading".into()));
+                let bytes = http_download(&release.url)?;
+                send(&tx, Msg::Progress(0.75, "unpacking".into()));
+                let asi = asi_from_zip(&bytes)?;
+                let version = release.tag.trim_start_matches('v');
+                let path = write_asi(&folder, &asi, version)?;
+                Ok(format!("{} installed from {}", path.display(), release.tag))
+            })();
+            match result {
+                Ok(line) => send(&tx, Msg::Done(line)),
+                Err(e) => send(&tx, Msg::Failed(format!("online install: {e}"))),
             }
             ctx.request_repaint();
         });
     }
 
-    fn install_loader(&mut self, ctx: &egui::Context) {
-        let dir = PathBuf::from(self.path.trim());
+    fn install_asi_loader(&mut self, ctx: &egui::Context) {
+        let Some(folder) = self.folder() else { return };
         let tx = self.tx.clone();
         let ctx = ctx.clone();
-        self.busy = true;
-        send(&self.tx, Msg::Status("Fetching Ultimate ASI Loader…".into()));
+        self.job = Some("Installing the ASI loader".into());
+        self.status = "Fetching Ultimate ASI Loader…".into();
         std::thread::spawn(move || {
             let result = (|| -> Result<String, String> {
                 let json = http_get(ASI_LOADER_API)?;
                 let value: serde_json::Value =
                     serde_json::from_slice(&json).map_err(|e| format!("bad JSON: {e}"))?;
-                let assets = value["assets"].as_array().ok_or("no assets in the ASI loader release")?;
+                let assets = value["assets"]
+                    .as_array()
+                    .ok_or("the ASI loader release has no files")?;
                 let asset = assets
                     .iter()
-                    .find(|a| {
-                        let n = a["name"].as_str().unwrap_or_default().to_ascii_lowercase();
-                        n.contains("x64") && n.ends_with(".zip")
+                    .find(|asset| {
+                        let name = asset["name"].as_str().unwrap_or_default().to_ascii_lowercase();
+                        name.contains("x64") && name.ends_with(".zip")
                     })
-                    .ok_or("no x64 zip in the ASI loader release")?;
-                let url = asset["browser_download_url"].as_str().unwrap_or_default();
-                let bytes = http_get(url)?;
-                let mut archive =
-                    zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("bad zip: {e}"))?;
-                for i in 0..archive.len() {
-                    if let Ok(mut file) = archive.by_index(i) {
-                        let name = file.name().to_ascii_lowercase();
-                        if name.ends_with("dinput8.dll") {
-                            let mut out = Vec::new();
-                            file.read_to_end(&mut out).map_err(|e| e.to_string())?;
-                            std::fs::write(dir.join("dinput8.dll"), out)
-                                .map_err(|e| format!("write dinput8.dll: {e}"))?;
-                            return Ok("dinput8.dll installed".to_string());
-                        }
-                    }
+                    .ok_or("the ASI loader release has no x64 zip")?;
+                let url = asset["browser_download_url"]
+                    .as_str()
+                    .ok_or("the ASI loader asset has no download link")?;
+                let bytes = http_download(url)?;
+                let dll = file_from_zip(&bytes, "dinput8.dll")?;
+                let target = folder.join("dinput8.dll");
+                if target.is_file() {
+                    let _ = std::fs::copy(&target, folder.join("dinput8.dll.bak"));
                 }
-                Err("no dinput8.dll inside the ASI loader archive".to_string())
+                std::fs::write(&target, dll).map_err(|e| format!("{}: {e}", target.display()))?;
+                Ok(format!("{} written", target.display()))
             })();
             match result {
                 Ok(line) => send(&tx, Msg::Done(line)),
@@ -690,47 +857,105 @@ impl App {
         });
     }
 
-    fn install_mod(&mut self, index: usize, ctx: &egui::Context) {
-        let Some(entry) = MODS.get(index) else { return };
-        let root = launcher_root(Path::new(self.path.trim()));
+    /// Downloads the official Microsoft installer and runs it with a visible progress window.
+    /// Runs on a worker thread: a 25 MB download must never freeze the window.
+    fn install_vc_manually(&mut self, ctx: &egui::Context) {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
-        let repo = entry.repo;
-        let prefix = entry.asset_prefix;
-        let suffix = entry.asset_suffix;
-        let mode = entry.mode;
-        let name = entry.name;
-        self.mods[index].phase = Phase::Working;
-        self.mods[index].message = "downloading…".into();
-        self.status = format!("Installing {name}…");
+        self.prereq_busy = true;
+        self.status = "Downloading the Visual C++ runtime…".into();
+        std::thread::spawn(move || {
+            match http_download(VC_REDIST_URL) {
+                Ok(bytes) => {
+                    let installer = std::env::temp_dir().join("vc_redist.x64.exe");
+                    if let Err(e) = std::fs::write(&installer, bytes) {
+                        send(&tx, Msg::Failed(format!("{}: {e}", installer.display())));
+                    } else {
+                        send(&tx, Msg::Log("running vc_redist.x64.exe /install /passive".into()));
+                        let _ = std::process::Command::new(&installer)
+                            .args(["/install", "/passive", "/norestart"])
+                            .status();
+                        let _ = std::fs::remove_file(&installer);
+                        send(&tx, Msg::Prereq(vc_runtime_present()));
+                    }
+                }
+                Err(e) => send(&tx, Msg::Failed(format!("VC++ runtime: {e}"))),
+            }
+            ctx.request_repaint();
+        });
+    }
+
+    /// ViceHook is the loader two of the mods below need. It ships as a zip with `bin/ViceHook.dll`
+    /// and `bin/ViceMenu.asi`; both go into the launcher's `mods` folder.
+    fn install_vicehook(&mut self, ctx: &egui::Context) {
+        let Some(_folder) = self.folder() else { return };
+        let mods = mods_dir(&self.path);
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        self.job = Some("Installing ViceHook".into());
+        self.status = "Fetching ViceHook from GitHub…".into();
         std::thread::spawn(move || {
             let result = (|| -> Result<String, String> {
-                let rel = fetch_asset(repo, prefix, suffix)?;
-                let zip_bytes = http_get(&rel.asset_url)?;
-                match mode {
-                    ModMode::ModsFolder => {
-                        let dest = mods_dir(&root);
-                        let count = unzip_into(&zip_bytes, "mods/", &dest)?;
-                        if count == 0 {
-                            return Err("the archive has no mods/ folder inside".to_string());
-                        }
-                        Ok(format!("{} files into {}", count, dest.display()))
-                    }
-                    ModMode::PayloadFolder => {
-                        let dest = mods_dir(&root);
-                        let count = unzip_into(&zip_bytes, "payload/", &dest)?;
-                        if count == 0 {
-                            return Err("the archive has no payload/ folder inside".to_string());
-                        }
-                        Ok(format!("{} files into {}", count, dest.display()))
-                    }
-                    ModMode::ManualInstaller => {
-                        let dest = root.join("LeonidaTrainer-mods").join("RealCarLogos");
-                        let count = unzip_into(&zip_bytes, "", &dest)?;
-                        let _ = std::process::Command::new("explorer").arg(&dest).spawn();
+                let release = fetch_asset(VICEHOOK_REPO, VICEHOOK_PREFIX, VICEHOOK_SUFFIX)?;
+                let bytes = http_download(&release.url)?;
+                let dll = file_from_zip(&bytes, "ViceHook.dll")?;
+                let menu = file_from_zip(&bytes, "ViceMenu.asi")?;
+                std::fs::create_dir_all(&mods)
+                    .map_err(|e| format!("{}: {e}", mods.display()))?;
+                let target = mods.join("ViceHook.dll");
+                if target.is_file() {
+                    let _ = std::fs::copy(&target, mods.join("ViceHook.dll.bak"));
+                }
+                std::fs::write(&target, dll)
+                    .map_err(|e| format!("{}: {e}", target.display()))?;
+                std::fs::write(mods.join("ViceMenu.asi"), menu)
+                    .map_err(|e| format!("{}: {e}", mods.join("ViceMenu.asi").display()))?;
+                Ok(format!("{} into {}", release.tag, mods.display()))
+            })();
+            match result {
+                Ok(line) => send(&tx, Msg::Done(format!("ViceHook {line}"))),
+                Err(e) => send(&tx, Msg::Failed(format!("ViceHook: {e}"))),
+            }
+            ctx.request_repaint();
+        });
+    }
+
+    fn install_mod(&mut self, index: usize, ctx: &egui::Context) {
+        let Some(entry) = MODS.get(index).copied() else {
+            return;
+        };
+        let Some(folder) = self.folder() else { return };
+        let mods = mods_dir(&self.path);
+
+        self.mods[index].phase = Phase::Working;
+        self.mods[index].message = "downloading…".into();
+        self.status = format!("Installing {}…", entry.name);
+        self.job = Some(entry.name.to_string());
+        let tx = self.tx.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let result = (|| -> Result<String, String> {
+                let release = fetch_asset(entry.repo, entry.prefix, entry.suffix)?;
+                let bytes = http_download(&release.url)?;
+                match entry.mode {
+                    ModMode::IntoMods => {
+                        let (count, used) = unzip_for_mod(&bytes, &mods)?;
                         Ok(format!(
-                            "{} files unpacked · run Installer.bat in {}",
-                            count,
+                            "{count} files into {} (from {}/{})",
+                            mods.display(),
+                            release.name,
+                            used
+                        ))
+                    }
+                    ModMode::OwnInstaller => {
+                        let dest = folder.join("LeonidaTrainer-mods").join(entry.name);
+                        let count = unzip_into(&bytes, Take::Everything, &dest)?;
+                        if count == 0 {
+                            return Err("the archive is empty".to_string());
+                        }
+                        reveal(&dest);
+                        Ok(format!(
+                            "{count} files unpacked to {} · run its own installer there",
                             dest.display()
                         ))
                     }
@@ -741,31 +966,64 @@ impl App {
         });
     }
 
-    fn apply_self_update(&mut self, ctx: &egui::Context) {
-        let Some(rel) = self.update.clone() else { return };
+    fn apply_update(&mut self, ctx: &egui::Context) {
+        let Some(release) = self.update.clone() else {
+            return;
+        };
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         self.update_busy = true;
-        self.update_message = "downloading the new setup…".into();
+        self.update_state = "downloading the new setup…".into();
+        self.status = format!("Updating the setup to {}…", release.tag);
         std::thread::spawn(move || {
             let result = (|| -> Result<String, String> {
                 let current = std::env::current_exe().map_err(|e| format!("current exe: {e}"))?;
-                let dir = current.parent().ok_or("no folder for the setup exe")?.to_path_buf();
+                let dir = current
+                    .parent()
+                    .ok_or("the setup has no folder")?
+                    .to_path_buf();
                 let staged = dir.join("LeonidaTrainer-Setup.new.exe");
-                let bytes = http_get(&rel.asset_url)?;
-                std::fs::write(&staged, bytes).map_err(|e| format!("{}: {e}", staged.display()))?;
-                // Wait for this process to exit, swap the file, then start the new build.
+                let bytes = http_download(&release.url)?;
+                if bytes.len() < 1_048_576 || !bytes.starts_with(b"MZ") {
+                    return Err("the downloaded file is not a Windows program".to_string());
+                }
+                std::fs::write(&staged, bytes).map_err(|e| {
+                    format!(
+                        "cannot write next to the setup ({}): {e} — download the new setup by hand",
+                        staged.display()
+                    )
+                })?;
+
+                // The running exe cannot replace itself, so a small script waits for this process
+                // to exit, swaps the file and starts the new build.
+                let script_path = std::env::temp_dir().join("leonida-setup-swap.cmd");
                 let script = format!(
-                    "timeout /t 2 /nobreak >nul & move /y \"{}\" \"{}\" & start \"\" \"{}\"",
-                    staged.display(),
-                    current.display(),
-                    current.display()
+                    "@echo off\r\n\
+                     setlocal\r\n\
+                     set \"new={new}\"\r\n\
+                     set \"cur={cur}\"\r\n\
+                     set /a tries=0\r\n\
+                     :retry\r\n\
+                     move /y \"%new%\" \"%cur%\" >nul 2>&1\r\n\
+                     if not exist \"%new%\" goto done\r\n\
+                     set /a tries+=1\r\n\
+                     if %tries% GEQ 60 goto done\r\n\
+                     timeout /t 1 /nobreak >nul\r\n\
+                     goto retry\r\n\
+                     :done\r\n\
+                     start \"\" \"%cur%\"\r\n\
+                     del \"%~f0\"\r\n",
+                    new = staged.display(),
+                    cur = current.display()
                 );
+                std::fs::write(&script_path, script)
+                    .map_err(|e| format!("{}: {e}", script_path.display()))?;
                 std::process::Command::new("cmd")
-                    .args(["/C", &script])
+                    .arg("/C")
+                    .arg(&script_path)
                     .spawn()
-                    .map_err(|e| format!("restart: {e}"))?;
-                Ok(rel.tag.clone())
+                    .map_err(|e| format!("could not start the swap script: {e}"))?;
+                Ok(release.tag.clone())
             })();
             match result {
                 Ok(tag) => send(&tx, Msg::UpdateDone(tag)),
@@ -786,93 +1044,108 @@ impl App {
                 }
                 Msg::Prereq(ok) => {
                     self.prereq = Some(ok);
-                    self.prereq_running = false;
+                    self.prereq_busy = false;
                     self.push_log(if ok {
-                        "prerequisites: ready".to_string()
+                        "Visual C++ runtime: ready".to_string()
                     } else {
-                        "prerequisites: could not be installed automatically".to_string()
+                        "Visual C++ runtime: needs a manual install".to_string()
                     });
                 }
-                Msg::Remote(rel) => {
-                    self.release_state = "checked";
-                    self.push_log(format!("latest release: {} ({})", rel.tag, rel.asset_name));
-                    self.release = Some(rel);
-                    self.busy = false;
-                    self.status = "Latest release found. Press Download & install.".into();
+                Msg::Release(Ok(release)) => {
+                    self.push_log(format!(
+                        "newest release: {} ({}, {})",
+                        release.tag,
+                        release.name,
+                        mb(release.size)
+                    ));
+                    self.status = format!("{} is ready to download.", release.tag);
+                    self.release = Some(release);
+                    self.release_busy = false;
+                }
+                Msg::Release(Err(e)) => {
+                    self.push_log(format!("release lookup failed: {e}"));
+                    self.status = "Could not reach GitHub. Check your connection and retry.".into();
+                    self.release_error = e;
+                    self.release_busy = false;
                 }
                 Msg::Done(line) => {
                     self.push_log(line.clone());
                     self.status = line;
-                    self.busy = false;
+                    self.job = None;
                     self.progress = 1.0;
+                    self.refresh_target();
                 }
-                Msg::Failed(err) => {
-                    self.push_log(format!("error: {err}"));
-                    self.status = err;
-                    self.busy = false;
+                Msg::Failed(error) => {
+                    self.push_log(format!("error: {error}"));
+                    self.status = error;
+                    self.job = None;
                     self.progress = 0.0;
                 }
                 Msg::Update(found) => {
-                    if let Some(rel) = found {
-                        self.push_log(format!("setup update available: {}", rel.tag));
-                        self.update = Some(rel);
+                    if let Some(release) = found {
+                        self.push_log(format!("setup update available: {}", release.tag));
+                        self.update = Some(release);
                     }
                 }
                 Msg::UpdateDone(tag) => {
                     self.update_busy = false;
-                    self.update_message = format!("installed {tag}, restarting…");
+                    self.update_state = format!("{tag} installed, restarting…");
                     self.close_after_update = true;
                 }
-                Msg::UpdateFailed(err) => {
+                Msg::UpdateFailed(error) => {
                     self.update_busy = false;
-                    self.update_message = err.clone();
-                    self.push_log(format!("update failed: {err}"));
+                    self.update_state = error.clone();
+                    self.push_log(format!("setup update failed: {error}"));
                 }
                 Msg::ModChecked(index, result) => {
-                    if index >= self.mods.len() {
-                        continue;
-                    }
-                    match result {
-                        Ok((tag, size, url)) if !url.is_empty() => {
-                            self.mods[index].phase = Phase::Ready;
-                            self.mods[index].version = tag;
-                            self.mods[index].size = size;
-                            self.mods[index].url = url;
-                        }
-                        Ok(_) => {
-                            if self.mods[index].phase == Phase::Idle {
-                                self.mods[index].phase = Phase::Checking;
+                    if let Some(state) = self.mods.get_mut(index) {
+                        match result {
+                            Ok(release) => {
+                                state.phase = Phase::Ready;
+                                state.version = release.tag;
+                                state.size = release.size;
+                                state.message.clear();
+                            }
+                            Err(e) => {
+                                state.phase = Phase::Failed;
+                                state.message = e;
                             }
                         }
-                        Err(e) => {
-                            self.mods[index].phase = Phase::Failed;
-                            self.mods[index].message = e;
+                    }
+                }
+                Msg::ModsChecked => {
+                    for state in &mut self.mods {
+                        if state.phase == Phase::Checking {
+                            state.phase = Phase::Failed;
+                            state.message = "no answer from GitHub".into();
                         }
                     }
                 }
                 Msg::ModDone(index, result) => {
-                    if index >= self.mods.len() {
-                        continue;
-                    }
+                    let name = MODS.get(index).map(|entry| entry.name).unwrap_or("mod");
                     match result {
                         Ok(line) => {
-                            self.mods[index].phase = Phase::Done;
-                            self.mods[index].message = line.clone();
-                            self.push_log(format!("{}: {line}", MODS[index].name));
-                            self.status = format!("{} installed", MODS[index].name);
+                            if let Some(state) = self.mods.get_mut(index) {
+                                state.phase = Phase::Done;
+                                state.message = line.clone();
+                            }
+                            self.push_log(format!("{name}: {line}"));
+                            self.status = format!("{name} installed.");
                         }
                         Err(e) => {
-                            self.mods[index].phase = Phase::Failed;
-                            self.mods[index].message = e.clone();
-                            self.push_log(format!("{} failed: {e}", MODS[index].name));
-                            self.status = format!("{} failed: {e}", MODS[index].name);
+                            if let Some(state) = self.mods.get_mut(index) {
+                                state.phase = Phase::Failed;
+                                state.message = e.clone();
+                            }
+                            self.push_log(format!("{name} failed: {e}"));
+                            self.status = format!("{name}: {e}");
                         }
                     }
                 }
             }
         }
         if self.progress > 0.0 && self.progress < 1.0 {
-            ctx.request_repaint_after(Duration::from_millis(120));
+            ctx.request_repaint_after(Duration::from_millis(150));
         }
         if self.close_after_update {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -880,840 +1153,500 @@ impl App {
     }
 }
 
-// ---------------------------------------------------------------- text helpers
+// ---------------------------------------------------------------- look
 
-/// One line of text, vertically centred on `cy` (rows stay aligned whatever the font).
-fn line_at(p: &Painter, x: f32, cy: f32, text: &str, font: FontId, color: Color32) {
-    p.text(Pos2::new(x, cy), Align2::LEFT_CENTER, text, font, color);
+fn style(ctx: &egui::Context) {
+    let mut style = (*ctx.style()).clone();
+    style.visuals = egui::Visuals::dark();
+    style.visuals.panel_fill = Color32::from_rgb(23, 24, 29);
+    style.visuals.window_fill = Color32::from_rgb(23, 24, 29);
+    style.visuals.faint_bg_color = Color32::from_rgb(31, 33, 40);
+    style.visuals.extreme_bg_color = Color32::from_rgb(15, 16, 20);
+    style.visuals.selection.bg_fill = ACCENT.gamma_multiply(0.45);
+    style.visuals.hyperlink_color = ACCENT;
+    style.visuals.widgets.noninteractive.bg_stroke.color = Color32::from_rgb(48, 50, 58);
+    style.visuals.widgets.inactive.bg_fill = Color32::from_rgb(42, 45, 54);
+    style.visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(42, 45, 54);
+    style.visuals.widgets.hovered.bg_fill = Color32::from_rgb(58, 62, 74);
+    style.visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(58, 62, 74);
+    style.visuals.widgets.active.bg_fill = ACCENT.gamma_multiply(0.65);
+    style.spacing.item_spacing = egui::vec2(8.0, 8.0);
+    style.spacing.button_padding = egui::vec2(12.0, 6.0);
+    style.spacing.interact_size.y = 28.0;
+    style.text_styles = [
+        (TextStyle::Heading, FontId::new(19.0, FontFamily::Proportional)),
+        (TextStyle::Body, FontId::new(14.5, FontFamily::Proportional)),
+        (TextStyle::Button, FontId::new(14.0, FontFamily::Proportional)),
+        (TextStyle::Small, FontId::new(12.0, FontFamily::Proportional)),
+        (TextStyle::Monospace, FontId::new(12.5, FontFamily::Monospace)),
+    ]
+    .into();
+    ctx.set_style(style);
 }
 
-fn line_right(p: &Painter, x: f32, cy: f32, text: &str, font: FontId, color: Color32) {
-    p.text(Pos2::new(x, cy), Align2::RIGHT_CENTER, text, font, color);
+fn load_png(ctx: &egui::Context, bytes: &[u8]) -> Option<TextureHandle> {
+    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let size = [image.width() as usize, image.height() as usize];
+    let pixels = egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
+    Some(ctx.load_texture("logo", pixels, TextureOptions::LINEAR))
 }
 
-fn measure_one(p: &Painter, text: &str, font: &FontId) -> f32 {
-    p.layout(text.to_owned(), font.clone(), Color32::WHITE, f32::INFINITY)
-        .size()
-        .x
-}
-
-/// Largest size (down to `min`) that keeps `text` on one line inside `max_w`.
-fn fit_font(p: &Painter, text: &str, family: FontFamily, size: f32, min: f32, max_w: f32) -> FontId {
-    let mut current = size;
-    loop {
-        let font = FontId::new(current, family.clone());
-        if measure_one(p, text, &font) <= max_w || current <= min {
-            return font;
-        }
-        current = (current - 0.5).max(min);
-    }
-}
-
-/// Wrapped paragraph trimmed to `max_h`, drawn from the top-left corner. Returns its height.
-fn paragraph(
-    p: &Painter,
-    x: f32,
-    top: f32,
-    text: &str,
-    font: FontId,
-    color: Color32,
-    width: f32,
-    max_h: f32,
-) -> f32 {
-    let mut current = text.to_owned();
-    loop {
-        let galley = p.layout(current.clone(), font.clone(), color, width.max(40.0));
-        let height = galley.size().y;
-        if height <= max_h || current.chars().count() < 14 {
-            p.galley(Pos2::new(x, top), galley, color);
-            return height;
-        }
-        match current.rfind(' ') {
-            Some(idx) => current.truncate(idx),
-            None => current.truncate(current.len().saturating_sub(4)),
-        }
-        current.push('…');
-    }
-}
-
-// ---------------------------------------------------------------- drawing
-
-const HEADER_H: f32 = 96.0;
-const TABBAR_H: f32 = 52.0;
-const FOOTER_H: f32 = 50.0;
-const PAD: f32 = 28.0;
-
-fn uv_full() -> Rect {
-    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))
-}
-
-fn card(p: &Painter, rect: Rect, accent: Color32) {
-    let radius = 16.0;
-    p.rect_filled(
-        rect.translate(Vec2::new(0.0, 8.0)).expand(1.0),
-        radius,
-        Color32::from_black_alpha(70),
-    );
-    p.rect_filled(rect, radius, Color32::from_rgba_unmultiplied(19, 13, 32, 210));
-    p.rect_filled(
-        Rect::from_min_size(rect.min, Vec2::new(rect.width(), 38.0)),
-        radius,
-        Color32::from_white_alpha(10),
-    );
-    p.rect_stroke(rect, radius, Stroke::new(1.0, Color32::from_white_alpha(38)));
-    p.rect_stroke(
-        rect.expand(1.0),
-        radius + 1.0,
-        Stroke::new(1.0, accent.gamma_multiply(0.24)),
-    );
-}
-
-fn chip(p: &Painter, right: f32, center_y: f32, text: &str, accent: Color32) {
-    let font = mono(11.5);
-    let width = measure_one(p, text, &font) + 22.0;
-    let rect = Rect::from_min_size(Pos2::new(right - width, center_y - 11.0), Vec2::new(width, 22.0));
-    p.rect_filled(rect, 8.0, Color32::from_white_alpha(16));
-    p.rect_stroke(rect, 8.0, Stroke::new(1.0, accent.gamma_multiply(0.45)));
-    p.text(rect.center(), Align2::CENTER_CENTER, text, font, accent);
-}
-
-fn button(
-    ui: &mut egui::Ui,
-    rect: Rect,
-    label: &str,
-    accent: Color32,
-    enabled: bool,
-    primary: bool,
-) -> bool {
-    let id = ui.id().with(("btn", label));
-    let response = ui.interact(rect, id, Sense::click());
-    let hovered = enabled && response.hovered();
-    if hovered {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    let p = ui.painter();
-    let radius = 11.0;
-    if hovered {
-        p.rect_stroke(
-            rect.expand(2.0),
-            radius + 2.0,
-            Stroke::new(4.0, accent.gamma_multiply(0.16)),
-        );
-    }
-    let fill = if !enabled {
-        Color32::from_white_alpha(9)
-    } else if primary {
-        accent.gamma_multiply(if hovered { 0.6 } else { 0.38 })
-    } else if hovered {
-        Color32::from_white_alpha(40)
-    } else {
-        Color32::from_white_alpha(22)
-    };
-    p.rect_filled(rect, radius, fill);
-    p.rect_filled(
-        Rect::from_min_size(rect.min, Vec2::new(rect.width(), rect.height() * 0.5))
-            .shrink2(Vec2::new(1.0, 1.0)),
-        radius,
-        Color32::from_white_alpha(if enabled { 9 } else { 3 }),
-    );
-    let border = if !enabled {
-        Color32::from_white_alpha(22)
-    } else if primary {
-        accent.gamma_multiply(0.9)
-    } else if hovered {
-        accent.gamma_multiply(0.75)
-    } else {
-        accent.gamma_multiply(0.4)
-    };
-    p.rect_stroke(rect, radius, Stroke::new(1.0, border));
-    let label_font = fit_font(&p, label, display_family(), 12.5, 8.5, rect.width() - 24.0);
-    p.text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        label,
-        label_font,
-        if enabled { Color32::WHITE } else { Color32::from_white_alpha(110) },
-    );
-    enabled && response.clicked()
-}
-
-fn field(ui: &mut egui::Ui, rect: Rect, text: &mut String) {
-    {
-        let p = ui.painter();
-        p.rect_filled(rect, 11.0, Color32::from_rgba_unmultiplied(8, 5, 14, 225));
-        p.rect_stroke(rect, 11.0, Stroke::new(1.0, CYAN.gamma_multiply(0.45)));
-    }
-    ui.scope(|ui| {
-        ui.visuals_mut().extreme_bg_color = Color32::TRANSPARENT;
-        ui.visuals_mut().selection.bg_fill = PINK.gamma_multiply(0.6);
-        ui.put(
-            Rect::from_min_max(rect.min + Vec2::new(14.0, 11.0), rect.max - Vec2::new(14.0, 11.0)),
-            egui::TextEdit::singleline(text)
-                .frame(false)
-                .vertical_align(egui::Align::Center)
-                .margin(Vec2::ZERO)
-                .hint_text("C:\\Vodka\\launchers\\…")
-                .font(mono(15.0)),
-        );
-    });
-}
+// ---------------------------------------------------------------- ui
 
 impl App {
-    fn header(&self, ui: &egui::Ui, rect: Rect) {
-        let p = ui.painter();
-        p.rect_filled(
-            Rect::from_min_size(rect.min, Vec2::new(rect.width(), HEADER_H)),
-            0.0,
-            Color32::from_rgba_unmultiplied(10, 6, 18, 175),
-        );
-        p.line_segment(
-            [Pos2::new(rect.left(), HEADER_H), Pos2::new(rect.right(), HEADER_H)],
-            Stroke::new(1.0, PINK.gamma_multiply(0.4)),
-        );
-        if let Some(logo) = &self.logo {
-            let box_ = Rect::from_min_size(Pos2::new(rect.left() + PAD, 18.0), Vec2::splat(60.0));
-            p.image(logo.id(), box_, uv_full(), Color32::WHITE);
-        }
-        line_at(&p, rect.left() + PAD + 76.0, 36.0, "LEONIDA TRAINER", display(26.0), Color32::WHITE);
-        line_at(&p, rect.left() + PAD + 76.0, 64.0, "setup · trainer + community mods", mono(13.0), CYAN);
-        line_right(
-            &p,
-            rect.right() - PAD,
-            36.0,
-            &format!("v{}", env!("CARGO_PKG_VERSION")),
-            mono(13.0),
-            AMBER,
-        );
-        line_right(&p, rect.right() - PAD, 64.0, REPO, mono(11.5), FAINT);
-    }
-
-    fn tabbar(&mut self, ui: &mut egui::Ui, rect: Rect, top: f32) {
-        let y = top + 8.0;
-        let tab_w = 168.0;
-        let h = 36.0;
-        let install = Rect::from_min_size(Pos2::new(rect.left() + PAD, y), Vec2::new(tab_w, h));
-        let mods = Rect::from_min_size(
-            Pos2::new(install.right() + 10.0, y),
-            Vec2::new(tab_w, h),
-        );
-        let active = self.step;
-        if button(ui, install, "INSTALL", CYAN, active != Step::Install, active == Step::Install) {
-            self.step = Step::Install;
-        }
-        if button(ui, mods, "MODS", PINK, active != Step::Mods, active == Step::Mods) {
-            self.step = Step::Mods;
-            let ctx = ui.ctx().clone();
-            self.check_mods(&ctx);
-        }
-
-        if let Some(rel) = self.update.clone() {
-            let version = asset_version(&rel.asset_name, SETUP_ASSET_PREFIX, SETUP_ASSET_SUFFIX);
-            let update = Rect::from_min_size(
-                Pos2::new(rect.right() - PAD - 200.0, y),
-                Vec2::new(200.0, h),
-            );
-            let label = if self.update_busy { "UPDATING…".to_string() } else { format!("UPDATE v{version}") };
-            if button(ui, update, &label, AMBER, !self.update_busy, true) {
-                self.apply_self_update(ui.ctx());
+    fn header(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            if let Some(logo) = &self.logo {
+                ui.add(egui::Image::new(egui::load::SizedTexture::new(
+                    logo.id(),
+                    egui::vec2(30.0, 30.0),
+                )));
             }
-        }
-    }
-
-    fn footer(&self, ui: &egui::Ui, rect: Rect) {
-        let p = ui.painter();
-        let cy = rect.bottom() - 24.0;
-        p.line_segment(
-            [Pos2::new(rect.left() + PAD, cy - 16.0), Pos2::new(rect.right() - PAD, cy - 16.0)],
-            Stroke::new(1.0, Color32::from_white_alpha(16)),
-        );
-        let credit = "GPL-3.0 · design based on PEVsufferer's VImenu";
-        let credit_font = mono(11.5);
-        let credit_w = measure_one(&p, credit, &credit_font);
-        line_right(&p, rect.right() - PAD, cy, credit, credit_font, FAINT);
-        let room = (rect.width() - PAD * 2.0 - credit_w - 24.0).max(80.0);
-        let font = fit_font(&p, &self.status, mono_family(), 13.0, 9.5, room);
-        line_at(&p, rect.left() + PAD, cy, &self.status, font, TEXT);
-    }
-
-    fn path_caption(&self) -> (String, Color32) {
-        if self.path.trim().is_empty() {
-            return ("Choose the folder to continue.".to_string(), DIM);
-        }
-        if !self.target.exists {
-            return ("That folder does not exist.".to_string(), BAD);
-        }
-        let (mut text, mut color) = match &self.target.loader {
-            Some(loader) => (format!("Folder ok · ASI loader: {loader}"), GOOD),
-            None => (
-                "Folder ok · no ASI loader yet (the install tab can add one)".to_string(),
-                AMBER,
-            ),
-        };
-        if self.target.exes == 0 {
-            text.push_str(" · no .exe found here");
-            color = AMBER;
-        }
-        (text, color)
-    }
-
-    // ------------------------------------------------------------ pick
-
-    fn pick_screen(&mut self, ui: &mut egui::Ui, area: Rect) {
-        const HINT: &str = "Pick the folder that holds the game and its .asi loader (dinput8.dll, \
-                            winmm.dll or version.dll). The trainer and any mod you tick are copied \
-                            there; nothing else is touched.";
-        let card_w = area.width().min(820.0).max(360.0);
-        let inner_w = card_w - 64.0;
-        self.target = inspect(&self.path);
-        let (caption, caption_color) = self.path_caption();
-        let hint_font = body(15.0);
-        let caption_font = mono(12.5);
-        let title_text = "Where is your Vodka launcher?";
-        let title_font;
-        let hint_h;
-        let caption_h;
-        {
-            let p = ui.painter();
-            title_font = fit_font(&p, title_text, display_family(), 21.0, 13.0, inner_w);
-            hint_h = p
-                .layout(HINT.to_owned(), hint_font.clone(), DIM, inner_w)
-                .size()
-                .y;
-            caption_h = p
-                .layout(caption.clone(), caption_font.clone(), caption_color, inner_w)
-                .size()
-                .y;
-        }
-        let button_h = 48.0;
-        let card_h = 30.0 + 28.0 + 14.0 + hint_h + 22.0 + 48.0 + 12.0 + caption_h + 26.0 + button_h + 30.0;
-        let card_rect = Rect::from_center_size(area.center(), Vec2::new(card_w, card_h.min(area.height())));
-        let inner = Rect::from_min_max(
-            card_rect.min + Vec2::new(32.0, 30.0),
-            card_rect.max - Vec2::new(32.0, 30.0),
-        );
-        {
-            let p = ui.painter();
-            card(&p, card_rect, PINK);
-            line_at(&p, inner.left(), inner.top() + 14.0, title_text, title_font, Color32::WHITE);
-        }
-        let mut y = inner.top() + 28.0 + 14.0;
-        {
-            let p = ui.painter();
-            y += paragraph(&p, inner.left(), y, HINT, hint_font, DIM, inner.width(), 200.0);
-        }
-        y += 22.0;
-        let field_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), 48.0));
-        field(ui, field_rect, &mut self.path);
-        self.target = inspect(&self.path);
-        y += 48.0 + 12.0;
-        {
-            let p = ui.painter();
-            let (caption, color) = self.path_caption();
-            paragraph(&p, inner.left(), y, &caption, caption_font, color, inner.width(), caption_h + 4.0);
-        }
-        y += caption_h + 26.0;
-        let cont = Rect::from_min_size(Pos2::new(inner.right() - 210.0, y), Vec2::new(210.0, button_h));
-        let browse = Rect::from_min_size(Pos2::new(cont.left() - 12.0 - 148.0, y), Vec2::new(148.0, button_h));
-        if button(ui, browse, "BROWSE", CYAN, true, false) {
-            if let Some(dir) = rfd::FileDialog::new()
-                .set_title("Vodka launcher folder")
-                .pick_folder()
-            {
-                self.path = dir.display().to_string();
-                self.target = inspect(&self.path);
-            }
-        }
-        let ready = self.target.exists;
-        if button(ui, cont, "CONTINUE", PINK, ready, true) && ready {
-            self.step = Step::Install;
-            self.status = "Choose offline or online install.".into();
-            self.push_log(format!("install target: {}", self.path.trim()));
-        }
-        if ready && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-            self.step = Step::Install;
-        }
-    }
-
-    // ------------------------------------------------------------ install tab
-
-    fn install_tab(&mut self, ui: &mut egui::Ui, area: Rect) {
-        let gap = 18.0;
-        let left_w = (area.width() * 0.36).clamp(330.0, 430.0);
-        let left = Rect::from_min_size(area.min, Vec2::new(left_w, area.height()));
-        let right = Rect::from_min_max(
-            Pos2::new(left.right() + gap, area.top()),
-            Pos2::new(area.right(), area.bottom()),
-        );
-        self.target_card(ui, left);
-
-        let mut offline_h = 172.0;
-        let mut online_h = 186.0;
-        let mut next_h = right.height() - gap * 2.0 - offline_h - online_h;
-        if next_h < 116.0 {
-            let available = (right.height() - gap).max(240.0);
-            offline_h = available * 0.46;
-            online_h = available - offline_h;
-            next_h = 0.0;
-        }
-        let offline = Rect::from_min_size(right.min, Vec2::new(right.width(), offline_h));
-        let online = Rect::from_min_size(
-            Pos2::new(right.left(), offline.bottom() + gap),
-            Vec2::new(right.width(), online_h),
-        );
-        self.offline_card(ui, offline);
-        self.online_card(ui, online);
-        if next_h > 0.0 {
-            let next = Rect::from_min_max(
-                Pos2::new(right.left(), online.bottom() + gap),
-                Pos2::new(right.right(), online.bottom() + gap + next_h),
-            );
-            self.next_card(ui, next);
-        }
-    }
-
-    fn target_card(&mut self, ui: &mut egui::Ui, rect: Rect) {
-        let inner = rect.shrink2(Vec2::new(24.0, 22.0));
-        let mut y = inner.top() + 8.0;
-        {
-            let p = ui.painter();
-            card(&p, rect, CYAN);
-            line_at(&p, inner.left(), y, "INSTALL TARGET", display(12.5), CYAN);
-        }
-        y += 28.0;
-
-        let path_text = if self.path.trim().is_empty() {
-            "—".to_string()
-        } else {
-            self.path.trim().to_string()
-        };
-        {
-            let p = ui.painter();
-            y += paragraph(&p, inner.left(), y, &path_text, mono(13.0), TEXT, inner.width(), 56.0);
-        }
-        y += 16.0;
-
-        let loader = match &self.target.loader {
-            Some(name) => (name.clone(), GOOD),
-            None => ("missing".to_string(), AMBER),
-        };
-        let runtime = match (self.prereq, self.prereq_running) {
-            (Some(true), _) => ("ready".to_string(), GOOD),
-            (Some(false), _) => ("manual install needed".to_string(), BAD),
-            (None, true) => ("installing…".to_string(), AMBER),
-            (None, false) => ("unknown".to_string(), DIM),
-        };
-        {
-            let p = ui.painter();
-            y = status_row(&p, inner.left(), y, inner.width(), "ASI loader", &loader.0, loader.1);
-            y = status_row(&p, inner.left(), y, inner.width(), "VC++ runtime", &runtime.0, runtime.1);
-            let hook = vicehook_present(&launcher_root(Path::new(self.path.trim())));
-            y = status_row(
-                &p,
-                inner.left(),
-                y,
-                inner.width(),
-                "ViceHook",
-                if hook { "present" } else { "not found" },
-                if hook { GOOD } else { FAINT },
-            );
-        }
-        y += 12.0;
-
-        if self.target.loader.is_none() {
-            let install = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), 38.0));
-            if button(ui, install, "INSTALL ASI LOADER", AMBER, !self.busy, false) {
-                self.install_loader(ui.ctx());
-            }
-            y += 38.0 + 10.0;
-        }
-        let change = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), 36.0));
-        if button(ui, change, "CHANGE FOLDER", DIM, !self.busy, false) {
-            self.step = Step::Pick;
-            self.status = "Pick the launcher folder.".into();
-        }
-        y += 36.0 + 18.0;
-
-        {
-            let p = ui.painter();
-            p.line_segment(
-                [Pos2::new(inner.left(), y), Pos2::new(inner.right(), y)],
-                Stroke::new(1.0, Color32::from_white_alpha(18)),
-            );
-        }
-        y += 16.0;
-
-        if inner.bottom() - y > 58.0 {
-            let p = ui.painter();
-            line_at(&p, inner.left(), y + 4.0, "LOG", display(11.0), FAINT);
-            let lines_top = y + 22.0;
-            let line_h = 16.0;
-            let max_lines = (((inner.bottom() - lines_top) / line_h).floor() as usize).max(1);
-            let clip = p.with_clip_rect(Rect::from_min_max(
-                Pos2::new(inner.left(), lines_top),
-                Pos2::new(inner.right(), inner.bottom()),
-            ));
-            let shown: Vec<&String> = self.log.iter().rev().take(max_lines).collect();
-            let mut ly =
-                inner.bottom() - line_h * (shown.len() as f32 - 0.5).max(0.0);
-            for line in shown.iter().rev() {
-                let text: &str = line.as_str();
-                let font = fit_font(&clip, text, mono_family(), 11.5, 8.5, inner.width());
-                clip.text(Pos2::new(inner.left(), ly), Align2::LEFT_CENTER, text, font, FAINT);
-                ly += line_h;
-            }
-        }
-    }
-
-    fn offline_card(&mut self, ui: &mut egui::Ui, rect: Rect) {
-        const HINT: &str = "Installs the build baked into this exe. No internet needed, and it works \
-                            with whatever launcher version you run.";
-        let inner = rect.shrink2(Vec2::new(24.0, 20.0));
-        let button_h = 46.0;
-        let btn = Rect::from_min_size(
-            Pos2::new(inner.left(), inner.bottom() - button_h),
-            Vec2::new(inner.width(), button_h),
-        );
-        {
-            let p = ui.painter();
-            card(&p, rect, PINK);
-            line_at(&p, inner.left(), inner.top() + 12.0, "OFFLINE INSTALL", display(15.5), Color32::WHITE);
-            chip(&p, inner.right(), inner.top() + 12.0, &format!("payload v{}", PAYLOAD_VERSION.trim()), CYAN);
-        }
-        let mut y = inner.top() + 34.0;
-        {
-            let p = ui.painter();
-            let room = (btn.top() - 12.0 - y).max(0.0);
-            y += paragraph(&p, inner.left(), y, HINT, body(13.5), DIM, inner.width(), room);
-            let room = (btn.top() - 12.0 - y).max(0.0);
-            if room > 22.0 {
-                paragraph(
-                    &p,
-                    inner.left(),
-                    y + 8.0,
-                    if PAYLOAD.is_empty() {
-                        "This exe was built without a payload, use the online install."
+            ui.vertical(|ui| {
+                ui.label(RichText::new("Leonida Trainer setup").heading());
+                ui.label(
+                    RichText::new(format!(
+                        "trainer v{} · setup v{VERSION}",
+                        PAYLOAD_VERSION.trim()
+                    ))
+                    .small()
+                    .color(DIM),
+                );
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(release) = self.update.clone() {
+                    let version = asset_version(&release.name, SETUP_PREFIX, SETUP_SUFFIX);
+                    let label = if self.update_busy {
+                        "Updating…".to_string()
                     } else {
-                        "A previous copy is kept as LeonidaTrainer.asi.bak."
-                    },
-                    mono(11.5),
-                    if PAYLOAD.is_empty() { BAD } else { AMBER },
-                    inner.width(),
-                    room - 8.0,
-                );
-            }
-        }
-        let enabled = !PAYLOAD.is_empty() && !self.busy;
-        if button(ui, btn, "INSTALL OFFLINE BUILD", PINK, enabled, true) {
-            self.install_offline();
-        }
-    }
-
-    fn online_card(&mut self, ui: &mut egui::Ui, rect: Rect) {
-        const HINT: &str = "Downloads the newest release zip from GitHub, pulls the .asi out of it \
-                            and installs it exactly like the offline build.";
-        let inner = rect.shrink2(Vec2::new(24.0, 20.0));
-        let button_h = 46.0;
-        let btn_y = inner.bottom() - button_h;
-        {
-            let p = ui.painter();
-            card(&p, rect, CYAN);
-            line_at(&p, inner.left(), inner.top() + 12.0, "ONLINE INSTALL", display(15.5), Color32::WHITE);
-            let state = match &self.release {
-                Some(rel) => format!("{} · {:.1} MB", rel.tag, rel.size as f64 / 1_048_576.0),
-                None => format!("not checked ({})", self.release_state),
-            };
-            chip(&p, inner.right(), inner.top() + 12.0, &state, AMBER);
-        }
-        let mut y = inner.top() + 34.0;
-        {
-            let p = ui.painter();
-            let room = (btn_y - 26.0 - y).max(0.0);
-            paragraph(&p, inner.left(), y, HINT, body(13.5), DIM, inner.width(), room);
-        }
-        if self.progress > 0.0 {
-            let p = ui.painter();
-            let bar = Rect::from_min_size(Pos2::new(inner.left(), btn_y - 18.0), Vec2::new(inner.width(), 5.0));
-            p.rect_filled(bar, 3.0, Color32::from_white_alpha(26));
-            let filled = Rect::from_min_size(
-                bar.min,
-                Vec2::new(bar.width() * self.progress.clamp(0.0, 1.0), bar.height()),
-            );
-            p.rect_filled(filled, 3.0, CYAN);
-        }
-        let check = Rect::from_min_size(Pos2::new(inner.left(), btn_y), Vec2::new(172.0, button_h));
-        let go = Rect::from_min_size(
-            Pos2::new(check.right() + 12.0, btn_y),
-            Vec2::new((inner.right() - (check.right() + 12.0)).max(120.0), button_h),
-        );
-        if button(ui, check, "CHECK GITHUB", CYAN, !self.busy, false) {
-            self.check_online(ui.ctx());
-        }
-        let can_install = self.release.is_some() && !self.busy;
-        if button(ui, go, "DOWNLOAD & INSTALL", PINK, can_install, true) {
-            self.install_online(ui.ctx());
-        }
-    }
-
-    fn next_card(&mut self, ui: &mut egui::Ui, rect: Rect) {
-        let inner = rect.shrink2(Vec2::new(24.0, 20.0));
-        let open = Rect::from_min_size(
-            Pos2::new(inner.right() - 168.0, inner.top()),
-            Vec2::new(168.0, 32.0),
-        );
-        {
-            let p = ui.painter();
-            card(&p, rect, GOOD);
-            line_at(
-                &p,
-                inner.left(),
-                inner.top() + 16.0,
-                "AFTER INSTALL",
-                display(13.0),
-                Color32::WHITE,
-            );
-        }
-        if button(ui, open, "OPEN FOLDER", CYAN, !self.path.trim().is_empty(), false) {
-            let _ = std::process::Command::new("explorer").arg(self.path.trim()).spawn();
-        }
-        let steps = [
-            "1   start the game through Vodka",
-            "2   press F7 in game to open the trainer",
-            "3   settings: %LOCALAPPDATA%\\Leonida Trainer\\",
-        ];
-        let mut y = inner.top() + 44.0;
-        let p = ui.painter();
-        for step in steps {
-            let room = inner.bottom() - y;
-            if room < 16.0 {
-                break;
-            }
-            y += paragraph(&p, inner.left(), y, step, mono(12.0), DIM, inner.width(), room) + 7.0;
-        }
-    }
-
-    // ------------------------------------------------------------ mods tab
-
-    fn mods_tab(&mut self, ui: &mut egui::Ui, area: Rect) {
-        let gap = 16.0;
-        let card_w = (area.width() - gap) * 0.5;
-        let card_h = (area.height() - gap) * 0.5;
-        let root = launcher_root(Path::new(self.path.trim()));
-        let hook = vicehook_present(&root);
-        let mut install_request = None;
-        for (index, entry) in MODS.iter().enumerate() {
-            let col = index % 2;
-            let row = index / 2;
-            let rect = Rect::from_min_size(
-                Pos2::new(area.left() + col as f32 * (card_w + gap), area.top() + row as f32 * (card_h + gap)),
-                Vec2::new(card_w, card_h),
-            );
-            let state = &self.mods[index];
-            let accent = match state.phase {
-                Phase::Done => GOOD,
-                Phase::Failed => BAD,
-                Phase::Working | Phase::Checking => AMBER,
-                _ => CYAN,
-            };
-            let inner = rect.shrink2(Vec2::new(24.0, 20.0));
-            {
-                let p = ui.painter();
-                card(&p, rect, accent);
-                line_at(&p, inner.left(), inner.top() + 12.0, entry.name, display(15.0), Color32::WHITE);
-                let version = if state.version.is_empty() {
-                    "latest".to_string()
-                } else {
-                    format!(
-                        "{} · {:.0} MB",
-                        state.version,
-                        state.size as f64 / 1_048_576.0
-                    )
-                };
-                chip(&p, inner.right(), inner.top() + 12.0, &version, accent);
-                line_at(
-                    &p,
-                    inner.left(),
-                    inner.top() + 34.0,
-                    &format!("by {} · {}", entry.author, entry.repo),
-                    mono(11.5),
-                    FAINT,
-                );
-            }
-            let mut y = inner.top() + 50.0;
-            {
-                let p = ui.painter();
-                let room = (inner.bottom() - 96.0 - y).max(0.0);
-                y += paragraph(&p, inner.left(), y, entry.blurb, body(14.0), DIM, inner.width(), room) + 9.0;
-                let room = (inner.bottom() - 92.0 - y).max(0.0);
-                if room > 18.0 {
-                    paragraph(&p, inner.left(), y, entry.note, mono(12.0), FAINT, inner.width(), room);
-                }
-                p.line_segment(
-                    [
-                        Pos2::new(inner.left(), inner.bottom() - 54.0),
-                        Pos2::new(inner.right(), inner.bottom() - 54.0),
-                    ],
-                    Stroke::new(1.0, Color32::from_white_alpha(18)),
-                );
-            }
-            // status line + actions
-            let status_font = mono(11.5);
-            let btn = Rect::from_min_size(
-                Pos2::new(inner.right() - 160.0, inner.bottom() - 40.0),
-                Vec2::new(160.0, 40.0),
-            );
-            {
-                let p = ui.painter();
-                let (text, color) = match state.phase {
-                    Phase::Idle => ("waiting…".to_string(), FAINT),
-                    Phase::Checking => ("checking GitHub…".to_string(), AMBER),
-                    Phase::Ready => (
-                        if entry.manual_install() {
-                            "ready · unpacks and opens its installer".to_string()
-                        } else {
-                            format!("ready to install · {} opens it", entry.key)
-                        },
-                        GOOD,
-                    ),
-                    Phase::Done if entry.manual_install() => {
-                        ("unpacked · run its installer".to_string(), GOOD)
+                        format!("Update setup to v{version}")
+                    };
+                    let button = egui::Button::new(RichText::new(label).color(Color32::BLACK))
+                        .fill(WARN);
+                    if ui
+                        .add_enabled(!self.update_busy, button)
+                        .on_hover_text(self.update_state.clone())
+                        .clicked()
+                    {
+                        let ctx = ui.ctx().clone();
+                        self.apply_update(&ctx);
                     }
-                    Phase::Working => ("downloading…".to_string(), AMBER),
-                    Phase::Done => ("installed".to_string(), GOOD),
-                    Phase::Failed => (state.message.clone(), BAD),
-                };
-                let room = (inner.right() - btn.left() - 20.0 - inner.left()).max(80.0);
-                let font = fit_font(&p, &text, mono_family(), 11.5, 9.0, room);
-                line_at(&p, inner.left(), inner.bottom() - 20.0, &text, font, color);
-            }
-            let needs_hook = matches!(
-                entry.repo,
-                "dimouch-design/Leonida-Map-Tracker" | "affifuddin-hazam/persistent-bodyguard"
+                }
+                if ui
+                    .button("GitHub")
+                    .on_hover_text(REPO)
+                    .clicked()
+                {
+                    open_in_shell(REPO_URL);
+                }
+            });
+        });
+    }
+
+    fn folder_section(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("1 · Game folder").heading());
+        ui.label(
+            RichText::new(
+                "The Vodka launcher folder: the one with the game exe and its .asi loader.",
+            )
+            .color(DIM),
+        );
+        ui.add_space(2.0);
+        ui.horizontal(|ui| {
+            let width = (ui.available_width() - 96.0).max(160.0);
+            let response = ui.add(
+                egui::TextEdit::singleline(&mut self.path)
+                    .desired_width(width)
+                    .hint_text("C:\\Vodka\\launchers\\…"),
             );
-            let ready = matches!(state.phase, Phase::Ready | Phase::Done) && !(needs_hook && !hook);
-            let label = match state.phase {
-                Phase::Done => "REINSTALL",
-                Phase::Failed => "RETRY",
-                _ => "INSTALL",
+            if response.changed() {
+                self.refresh_target();
+            }
+            if ui.button("Browse…").clicked() {
+                if let Some(folder) = rfd::FileDialog::new()
+                    .set_title("Vodka launcher folder")
+                    .pick_folder()
+                {
+                    self.path = folder.display().to_string();
+                    self.refresh_target();
+                    remember_folder(&self.path);
+                }
+            }
+        });
+
+        ui.add_space(2.0);
+        ui.horizontal_wrapped(|ui| {
+            let loader = self.target.loader;
+            match (self.target.exists, loader) {
+                (false, _) if self.path.trim().is_empty() => {
+                    ui.label(RichText::new("No folder chosen yet.").color(WARN));
+                }
+                (false, _) => {
+                    ui.label(RichText::new("That folder does not exist.").color(ERR));
+                }
+                (true, Some(name)) => {
+                    ui.label(RichText::new(format!("ASI loader: {name}")).color(OK));
+                }
+                (true, None) => {
+                    ui.label(RichText::new("No ASI loader in this folder yet.").color(WARN));
+                }
+            }
+            match self.prereq {
+                Some(true) => {
+                    ui.label(RichText::new("· Visual C++ runtime ok").color(OK));
+                }
+                Some(false) => {
+                    ui.label(RichText::new("· Visual C++ runtime missing").color(ERR));
+                }
+                None => {
+                    ui.label(
+                        RichText::new(if self.prereq_busy {
+                            "· checking the Visual C++ runtime…"
+                        } else {
+                            "· Visual C++ runtime unknown"
+                        })
+                        .color(DIM),
+                    );
+                }
+            }
+            if vicehook_present(&self.path) {
+                ui.label(RichText::new("· ViceHook 0.10+ found").color(OK));
+            } else {
+                ui.label(RichText::new("· ViceHook not found").color(DIM));
+            }
+        });
+
+        let loader_missing = self.target.exists && self.target.loader.is_none();
+        if loader_missing || self.prereq == Some(false) {
+            ui.add_space(2.0);
+            ui.horizontal_wrapped(|ui| {
+                if loader_missing {
+                    if ui
+                        .button("Install ASI loader")
+                        .on_hover_text("Downloads Ultimate ASI Loader and writes dinput8.dll")
+                        .clicked()
+                    {
+                        let ctx = ui.ctx().clone();
+                        self.install_asi_loader(&ctx);
+                    }
+                }
+                if self.prereq == Some(false) {
+                    if ui
+                        .button("Install Visual C++ runtime")
+                        .on_hover_text("Downloads the official Microsoft installer")
+                        .clicked()
+                    {
+                        let ctx = ui.ctx().clone();
+                        self.install_vc_manually(&ctx);
+                    }
+                }
+            });
+        }
+        if self.target.exists && self.target.exes == 0 {
+            ui.label(
+                RichText::new("Careful: there is no .exe in this folder — is it really the launcher?")
+                    .small()
+                    .color(WARN),
+            );
+        }
+    }
+
+    fn trainer_section(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        ui.label(RichText::new("2 · Trainer").heading());
+        let ready = self.target.exists;
+
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(ready && !PAYLOAD.is_empty(), egui::Button::new("Install bundled build"))
+                .on_hover_text(format!(
+                    "Writes the trainer v{} that ships inside this setup",
+                    PAYLOAD_VERSION.trim()
+                ))
+                .clicked()
+            {
+                self.install_offline();
+            }
+            ui.label(
+                RichText::new(if PAYLOAD.is_empty() {
+                    "this setup has no bundled build, use the download".to_string()
+                } else {
+                    format!("v{} inside this exe · works offline", PAYLOAD_VERSION.trim())
+                })
+                .small()
+                .color(DIM),
+            );
+        });
+
+        ui.horizontal_wrapped(|ui| {
+            let latest = self.release.as_ref().map(|release| release.tag.clone());
+            let label = match &latest {
+                Some(tag) => format!("Download {tag}"),
+                None => "Check newest release".to_string(),
             };
-            if button(ui, btn, label, accent, ready || state.phase == Phase::Failed, true) {
-                install_request = Some(index);
+            if ui
+                .add_enabled(!self.release_busy, egui::Button::new(label))
+                .on_hover_text("Downloads the newest release zip from GitHub")
+                .clicked()
+            {
+                let ctx = ui.ctx().clone();
+                if self.release.is_some() {
+                    self.install_online(&ctx);
+                } else {
+                    self.check_release(&ctx);
+                }
+            }
+            if self.release.is_some() && ui.button("Re-check").clicked() {
+                let ctx = ui.ctx().clone();
+                self.check_release(&ctx);
+            }
+            let hint = match (&self.release, self.release_busy) {
+                (_, true) => "asking GitHub…".to_string(),
+                (Some(release), _) => format!(
+                    "{} · {} · needs internet",
+                    release.tag,
+                    mb(release.size)
+                ),
+                (None, false) if !self.release_error.is_empty() => {
+                    "could not reach GitHub".to_string()
+                }
+                (None, false) => "not checked yet".to_string(),
+            };
+            ui.label(RichText::new(hint).small().color(DIM));
+        });
+
+        if let Some(job) = &self.job {
+            ui.add(
+                egui::ProgressBar::new(self.progress)
+                    .show_percentage()
+                    .text(job.clone()),
+            );
+        }
+    }
+
+    fn mods_section(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        ui.label(RichText::new("3 · Community mods").heading());
+        ui.label(
+            RichText::new("Downloaded from each author's own GitHub release into mods\\.")
+                .color(DIM),
+        );
+
+        let hook = vicehook_present(&self.path);
+        if !hook {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new("Two of these need ViceHook 0.10+ in the mods folder.")
+                        .small()
+                        .color(WARN),
+                );
+                if ui
+                    .add_enabled(self.target.exists, egui::Button::new("Install ViceHook"))
+                    .on_hover_text("0x000NULL/vicehook → mods\\ViceHook.dll + mods\\ViceMenu.asi")
+                    .clicked()
+                {
+                    let ctx = ui.ctx().clone();
+                    self.install_vicehook(&ctx);
+                }
+            });
+        }
+
+        let mut request: Option<usize> = None;
+        egui::Grid::new("mods")
+            .num_columns(4)
+            .spacing([12.0, 6.0])
+            .striped(true)
+            .show(ui, |ui| {
+                for (index, entry) in MODS.iter().enumerate() {
+                    let state = &self.mods[index];
+                    let phase = state.phase;
+                    let version = if state.version.is_empty() {
+                        "—".to_string()
+                    } else {
+                        format!("{} · {}", state.version, mb(state.size))
+                    };
+                    let blocked = entry.vicehook && !hook;
+                    let ready = self.target.exists
+                        && matches!(phase, Phase::Ready | Phase::Done | Phase::Failed)
+                        && !blocked
+                        && phase != Phase::Working;
+
+                    ui.label(RichText::new(entry.name).strong())
+                        .on_hover_text(entry.blurb);
+                    ui.label(RichText::new(version).small().color(DIM));
+                    let (state_text, color) = match phase {
+                        Phase::Idle => ("not checked yet".to_string(), DIM),
+                        Phase::Checking => ("checking GitHub…".to_string(), DIM),
+                        Phase::Ready => (
+                            format!(
+                                "ready · {}{}",
+                                if entry.key == "-" {
+                                    "own installer".to_string()
+                                } else {
+                                    format!("{} opens it", entry.key)
+                                },
+                                if blocked { " · needs ViceHook" } else { "" }
+                            ),
+                            if blocked { WARN } else { OK },
+                        ),
+                        Phase::Working => ("downloading…".to_string(), WARN),
+                        Phase::Done => ("installed".to_string(), OK),
+                        Phase::Failed => (short(&state.message), ERR),
+                    };
+                    ui.label(RichText::new(state_text).small().color(color))
+                        .on_hover_text(entry.note);
+                    let label = match phase {
+                        Phase::Done => "Reinstall",
+                        Phase::Failed => "Retry",
+                        Phase::Working => "Working…",
+                        _ => "Install",
+                    };
+                    if ui.add_enabled(ready, egui::Button::new(label)).clicked() {
+                        request = Some(index);
+                    }
+                    ui.end_row();
+                }
+            });
+
+        if let Some(index) = request {
+            let ctx = ui.ctx().clone();
+            self.install_mod(index, &ctx);
+        }
+        if self.mods.iter().all(|state| state.phase == Phase::Failed) {
+            if ui.button("Try the mod checks again").clicked() {
+                let ctx = ui.ctx().clone();
+                self.retry_mods(&ctx);
             }
         }
-        if let Some(index) = install_request {
-            self.install_mod(index, ui.ctx());
-        }
+        ui.add_space(2.0);
+    }
+
+    fn after_section(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        ui.label(RichText::new("4 · After installing").heading());
+        ui.label("Start the game through Vodka and press F7 to open the trainer.");
+        ui.horizontal_wrapped(|ui| {
+            let has_folder = self.target.exists;
+            if ui
+                .add_enabled(has_folder, egui::Button::new("Open game folder"))
+                .clicked()
+            {
+                if let Some(folder) = self.folder() {
+                    reveal(&folder);
+                }
+            }
+            if ui
+                .button("Open settings folder")
+                .on_hover_text("%LOCALAPPDATA%\\Leonida Trainer\\LeonidaTrainer.ini")
+                .clicked()
+            {
+                let dir = data_dir();
+                let _ = std::fs::create_dir_all(&dir);
+                reveal(&dir);
+            }
+            if ui.button("Mods folder").clicked() {
+                if let Some(folder) = self.folder() {
+                    let mods = folder.join("mods");
+                    let _ = std::fs::create_dir_all(&mods);
+                    reveal(&mods);
+                }
+            }
+        });
+
+        ui.add_space(4.0);
+        egui::CollapsingHeader::new(RichText::new("Log").small().color(DIM))
+            .default_open(false)
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .max_height(150.0)
+                    .stick_to_bottom(true)
+                    .show(ui, |ui| {
+                        for line in &self.log {
+                            ui.label(RichText::new(line).monospace().small().color(DIM));
+                        }
+                    });
+            });
     }
 }
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain(ctx);
-        egui::CentralPanel::default()
-            .frame(egui::Frame::none())
-            .show(ctx, |ui| {
-                let rect = ui.max_rect();
-                if let Some(bg) = &self.bg {
-                    ui.painter().image(bg.id(), rect, uv_full(), Color32::WHITE);
-                }
-                ui.painter()
-                    .rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(8, 4, 16, 138));
-                self.header(ui, rect);
-                if self.step != Step::Pick {
-                    self.tabbar(ui, rect, HEADER_H);
-                }
-                let body_top = if self.step == Step::Pick {
-                    HEADER_H + 24.0
-                } else {
-                    HEADER_H + TABBAR_H + 8.0
-                };
-                let area = Rect::from_min_max(
-                    Pos2::new(rect.left() + PAD, body_top),
-                    Pos2::new(rect.right() - PAD, rect.bottom() - FOOTER_H),
+
+        egui::TopBottomPanel::top("header").show(ctx, |ui| {
+            ui.add_space(4.0);
+            self.header(ui);
+            ui.add_space(4.0);
+        });
+
+        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Leonida Trainer").small().color(DIM));
+                ui.separator();
+                let bad = self.status.contains("failed") || self.status.contains("Could not");
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(&self.status).color(if bad {
+                            ERR
+                        } else {
+                            Color32::from_rgb(214, 218, 226)
+                        }),
+                    )
+                    .truncate(),
                 );
-                match self.step {
-                    Step::Pick => self.pick_screen(ui, area),
-                    Step::Install => self.install_tab(ui, area),
-                    Step::Mods => self.mods_tab(ui, area),
-                }
-                self.footer(ui, rect);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new("GPL-3.0").small().color(DIM));
+                });
             });
+        });
+
+        egui::CentralPanel::default().show(ctx, |ui| {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_max_width(760.0);
+                    self.folder_section(ui);
+                    self.trainer_section(ui);
+                    self.mods_section(ui);
+                    self.after_section(ui);
+                    ui.add_space(12.0);
+                });
+        });
     }
-}
-
-// ---------------------------------------------------------------- small helpers
-
-fn status_row(
-    p: &Painter,
-    x: f32,
-    y: f32,
-    width: f32,
-    label: &str,
-    value: &str,
-    color: Color32,
-) -> f32 {
-    let cy = y + 11.0;
-    p.circle_filled(Pos2::new(x + 4.0, cy), 4.0, color);
-    line_at(p, x + 16.0, cy, label, mono(12.5), DIM);
-    let value_font = fit_font(p, value, mono_family(), 12.5, 9.0, (width * 0.5).max(60.0));
-    line_right(p, x + width, cy, value, value_font, color);
-    y + 24.0
-}
-
-fn install_fonts(ctx: &egui::Context) {
-    let mut fonts = FontDefinitions::default();
-    fonts
-        .font_data
-        .insert("display".to_owned(), FontData::from_static(FONT_DISPLAY).into());
-    fonts
-        .font_data
-        .insert("mono".to_owned(), FontData::from_static(FONT_MONO).into());
-    fonts
-        .families
-        .entry(display_family())
-        .or_default()
-        .push("display".to_owned());
-    fonts
-        .families
-        .entry(mono_family())
-        .or_default()
-        .push("mono".to_owned());
-    ctx.set_fonts(fonts);
-}
-
-fn load_png(ctx: &egui::Context, bytes: &[u8], name: &str) -> Option<TextureHandle> {
-    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
-    let size = [image.width() as usize, image.height() as usize];
-    let color = egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
-    Some(ctx.load_texture(name, color, TextureOptions::LINEAR))
 }
 
 // ---------------------------------------------------------------- entry point
 
 fn main() -> eframe::Result {
-    let icon = image::load_from_memory(LOGO_BYTES).ok().map(|img| {
-        let rgba = img.to_rgba8();
-        let (w, h) = rgba.dimensions();
+    std::panic::set_hook(Box::new(|info| {
+        append_log(&format!("panic: {info}"));
+    }));
+
+    append_log(&format!("--- setup v{VERSION} started ---"));
+
+    let icon = image::load_from_memory(LOGO_BYTES).ok().map(|image| {
+        let rgba = image.to_rgba8();
+        let (width, height) = rgba.dimensions();
         egui::IconData {
             rgba: rgba.into_raw(),
-            width: w,
-            height: h,
+            width,
+            height,
         }
     });
     let mut viewport = egui::ViewportBuilder::default()
-        .with_inner_size([1140.0, 760.0])
-        .with_min_inner_size([1020.0, 700.0])
-        .with_title("Leonida Trainer Setup")
+        .with_inner_size([840.0, 640.0])
+        .with_min_inner_size([520.0, 420.0])
+        .with_title("Leonida Trainer setup")
         .with_resizable(true);
     if let Some(icon) = icon {
         viewport = viewport.with_icon(icon);
     }
-    let options = eframe::NativeOptions {
-        viewport,
-        ..Default::default()
-    };
     eframe::run_native(
-        "Leonida Trainer Setup",
-        options,
+        "Leonida Trainer setup",
+        eframe::NativeOptions {
+            viewport,
+            ..Default::default()
+        },
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
     )
 }

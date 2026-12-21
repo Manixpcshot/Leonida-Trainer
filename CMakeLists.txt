@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(LeonidaTrainer VERSION 1.2.0 LANGUAGES C CXX)
+project(LeonidaTrainer VERSION 1.2.1 LANGUAGES C CXX)
 
 # One version source: project(VERSION) (+ prerelease suffix) -> build/gen/version.h, used by code, version.rc and packaging.
 set(LEONIDATRAINER_VERSION_SUFFIX "")
