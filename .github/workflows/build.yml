@@ -24,7 +24,24 @@ jobs:
         run: cmake -B build -A x64
 
       - name: Build (Release x64, /W4 /permissive-, warnings are errors)
-        run: cmake --build build --config Release --parallel
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # A failing compile posts the compiler output as a commit comment and as annotations:
+        # the job log lives on a host that is not always reachable.
+        run: |
+          cmake --build build --config Release --parallel 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          $log = Get-Content build.log -Raw
+          if ($log.Length -gt 12000) { $log = $log.Substring($log.Length - 12000) }
+          try {
+            $log | gh api -X POST "/repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_SHA/comments" -F body=@- 2>$null | Out-Null
+          } catch { Write-Host "could not post the build log: $_" }
+          Get-Content build.log |
+            Where-Object { $_ -match 'error C[0-9]+|error LNK|error MSB' } |
+            Select-Object -First 10 |
+            ForEach-Object { Write-Host "::error::$_" }
+          exit 1
 
       - name: Self-tests
         run: ctest --test-dir build -C Release --output-on-failure
