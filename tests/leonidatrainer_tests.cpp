@@ -1122,8 +1122,11 @@ void TestConfig() {
           c.controls.padToggleMenu == 0x4000);
     CHECK(c == d);  // a freshly written INI loads back as the defaults
 
+    // A hand-edited scale is clamped to the range the Settings row and the layout use, never wider.
     WritePrivateProfileStringW(L"hud", L"menu_scale", L"9.0", vc::GetIniPath(dir).c_str());
-    CHECK(Near(vc::LoadOrCreateConfig(dir).menuScale, 1.75f));
+    CHECK(Near(vc::LoadOrCreateConfig(dir).menuScale, vc::kScaleMax));
+    WritePrivateProfileStringW(L"hud", L"menu_scale", L"0.10", vc::GetIniPath(dir).c_str());
+    CHECK(Near(vc::LoadOrCreateConfig(dir).menuScale, vc::kScaleMin));
 
     vc::Config custom = c;
     custom.controls.keyToggleMenu = VK_F6;

@@ -50,7 +50,6 @@ struct RowDef {
     std::string desc;
     Badge badge = Badge::None;
     bool numeric = false;      // mouse wheel adjusts it
-    bool userText = false;     // ellipsize instead of widening the panel
     bool dashedBefore = false; // dashed separator above this row
     float slider = -1.0f;      // 0..1 draws a slider track under the value
     std::function<void(const RowInput&)> act;
@@ -480,6 +479,21 @@ std::vector<RowDef> BuildRows(SandboxToggles& t, const SandboxSnapshot& snap) {
             rows.push_back(Toggle("Anti-Gravity", t.antiGravity, "Disables gravity on the player and current vehicle."));
             rows.push_back(Toggle("Instant Brake", t.instantBrake, "Holds the driven vehicle at a standstill while enabled."));
             rows.push_back(Toggle("Super Jump", t.superJump, "Jumping on foot launches the player high into the air."));
+            // Quick actions: the four commands people open another page for. Same commands, one keypress
+            // from the landing page, so the main menu stays the place you start from.
+            rows.push_back(Action("Heal & Armour", "RUN",
+                                  "Quick action: full health and armour, same as the Player page.",
+                                  [] { Send(SandboxCmd::HealArmour); }));
+            rows.back().dashedBefore = true;
+            rows.push_back(Action("Repair Vehicle", "RUN",
+                                  "Quick action: repairs and washes the vehicle you are in or last spawned.",
+                                  [] { Send(SandboxCmd::RepairVehicle); }));
+            rows.push_back(Action("Clear Wanted", "RUN",
+                                  "Quick action: clears the wanted level once, same as the Player page.",
+                                  [] { Send(SandboxCmd::ClearWanted); }));
+            rows.push_back(Action("Warp to Waypoint", "GO",
+                                  "Quick action: teleports to the map waypoint.",
+                                  [] { Send(SandboxCmd::TeleportToMapWaypoint); }));
             break;
         case kPlayer:
             rows.push_back(Toggle("God Mode", t.invincible, "The player takes no damage."));
@@ -668,7 +682,6 @@ std::vector<RowDef> BuildRows(SandboxToggles& t, const SandboxSnapshot& snap) {
                 std::snprintf(desc, sizeof(desc), "(%.1f, %.1f, %.1f)   A: teleport   X / Delete: remove",
                               saved[i].x, saved[i].y, saved[i].z);
                 RowDef r = Action(saved[i].name, "GO", desc, nullptr);
-                r.userText = true;
                 r.dashedBefore = (i == 0);
                 r.act = [i](const RowInput& in) {
                     if (in.select) {
@@ -772,18 +785,32 @@ std::vector<RowDef> BuildRows(SandboxToggles& t, const SandboxSnapshot& snap) {
     return rows;
 }
 
-// Quick-Search: every row of every page, plus one row per catalog vehicle, weapon and landmark, ranked by
-// FuzzyScore. Rows keep their actions, so a found toggle flips and a found vehicle spawns.
+// Quick-Search: every row of every page, the main menu's quick actions, plus one row per catalog vehicle,
+// weapon and landmark, ranked by FuzzyScore. Rows keep their actions, so a found toggle flips and a found
+// vehicle spawns.
 std::vector<RowDef> BuildSearchRows(SandboxToggles& t, const SandboxSnapshot& snap) {
     std::vector<RowDef> all;
+    std::vector<std::string> taken;  // labels that are searchable already, so no result shows up twice
     const int page = g_page;
     for (int p = 0; p < kPageCount; ++p) {
         g_page = p;
         for (RowDef& r : BuildRows(t, snap)) {
             r.desc = std::string(kPageNames[p]) + ": " + r.desc;
             r.dashedBefore = false;
+            taken.push_back(r.label);
             all.push_back(std::move(r));
         }
+    }
+    // The main menu's quick actions last: they are shortcuts, so they only appear when no page row already
+    // carries that label. The category links are skipped — they are one keypress away.
+    g_page = kMain;
+    for (RowDef& r : BuildRows(t, snap)) {
+        if (r.badge != Badge::Action || std::find(taken.begin(), taken.end(), r.label) != taken.end()) {
+            continue;
+        }
+        r.desc = "MAIN MENU: " + r.desc;
+        r.dashedBefore = false;
+        all.push_back(std::move(r));
     }
     g_page = page;
     for (const VehicleCategory& cat : kVehicleCategories) {
@@ -1388,10 +1415,13 @@ void Render(bool* open, Config& config) {
                     rightW = 14.0f * s;
                     break;
                 case Badge::None: {
+                    // "< value >": a stepper value as long as a screen filter still has to leave room for
+                    // the label, so it is capped at a little over half the row and ellipsized.
                     const float vs = 19.0f * s;
-                    rightW = TextW(g_body, vs, rd.value.c_str());
+                    const std::string value = EllipsizeText(g_body, vs, rd.value, std::max(70.0f * s, w * 0.56f));
+                    rightW = TextW(g_body, vs, value.c_str());
                     BoldText(dl, g_body, vs, ImVec2(rMax.x - padX - rightW, midY - vs * 0.5f),
-                             isSel ? kColWhite : kColCyan, rd.value.c_str());
+                             isSel ? kColWhite : kColCyan, value.c_str());
                     break;
                 }
             }
@@ -1401,7 +1431,7 @@ void Render(bool* open, Config& config) {
                                   isSel ? kColWhite : kColCyan);
             }
             const float maxLabelW = std::max(40.0f, w - padX * 2.0f - rightW - 14.0f * s);
-            const std::string label = rd.userText ? EllipsizeText(g_body, labelSize, rd.label, maxLabelW) : rd.label;
+            const std::string label = EllipsizeText(g_body, labelSize, rd.label, maxLabelW);
             BoldText(dl, g_body, labelSize, ImVec2(rMin.x + padX, midY - labelSize * 0.5f), kColWhite, label.c_str());
         }
 

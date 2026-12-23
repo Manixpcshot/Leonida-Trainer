@@ -308,30 +308,36 @@ enum Msg {
 
 // ---------------------------------------------------------------- files and paths
 
-/// The four pages of the wizard, in order.
+/// The pages of the wizard, in order. One decision per page: a page that asks for two things is a
+/// page people skip past.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
     Folder,
+    Checks,
     Trainer,
     Mods,
     Done,
 }
 
 impl Step {
+    const ALL: [Step; 5] = [Step::Folder, Step::Checks, Step::Trainer, Step::Mods, Step::Done];
+
     fn index(self) -> usize {
         match self {
             Step::Folder => 0,
-            Step::Trainer => 1,
-            Step::Mods => 2,
-            Step::Done => 3,
+            Step::Checks => 1,
+            Step::Trainer => 2,
+            Step::Mods => 3,
+            Step::Done => 4,
         }
     }
 
     fn from_index(index: usize) -> Self {
         match index {
-            1 => Step::Trainer,
-            2 => Step::Mods,
-            3 => Step::Done,
+            1 => Step::Checks,
+            2 => Step::Trainer,
+            3 => Step::Mods,
+            4 => Step::Done,
             _ => Step::Folder,
         }
     }
@@ -339,6 +345,7 @@ impl Step {
     fn label(self) -> &'static str {
         match self {
             Step::Folder => "Folder",
+            Step::Checks => "Checks",
             Step::Trainer => "Trainer",
             Step::Mods => "Mods",
             Step::Done => "Done",
@@ -1735,7 +1742,7 @@ impl App {
     }
 
     fn step_bar(&mut self, ui: &mut egui::Ui) {
-        let steps = [Step::Folder, Step::Trainer, Step::Mods, Step::Done];
+        let steps = Step::ALL;
         let mut jump = None;
         glass_row(ui, |ui| {
             ui.horizontal(|ui| {
@@ -1777,18 +1784,24 @@ impl App {
         }
     }
 
+    // ------------------------------------------------------------ pages
+
+    /// Every page starts the same way: one heading, one line of context, then the content.
+    fn page_head(ui: &mut egui::Ui, title: &str, intro: &str) {
+        ui.label(RichText::new(title).heading());
+        ui.label(RichText::new(intro).color(BODY));
+        ui.add_space(8.0);
+    }
+
     // ------------------------------------------------------------ step 1: folder
 
     fn step_folder(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Where is your Vodka launcher?").heading());
-        ui.label(
-            RichText::new(
-                "Pick the folder that holds the game exe and its .asi loader. The trainer and any \
-                 mod you install go there; nothing else on your PC is touched.",
-            )
-            .color(BODY),
+        Self::page_head(
+            ui,
+            "Where is your game?",
+            "Point the setup at the launcher folder — the one with the game exe and its .asi loader. \
+             Nothing else on your PC is touched.",
         );
-        ui.add_space(6.0);
 
         glass_frame(None, 14, 16.0).show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -1804,7 +1817,7 @@ impl App {
                 }
                 if ui.button("Browse…").clicked() {
                     if let Some(folder) = rfd::FileDialog::new()
-                        .set_title("Vodka launcher folder")
+                        .set_title("Game folder")
                         .pick_folder()
                     {
                         self.path = folder.display().to_string();
@@ -1813,7 +1826,7 @@ impl App {
                     }
                 }
             });
-            ui.add_space(4.0);
+            ui.add_space(6.0);
             match (self.target.exists, self.target.loader) {
                 (false, _) if self.path.trim().is_empty() => {
                     ui.label(coloured(false, "No folder chosen yet.", WARN, false));
@@ -1828,82 +1841,6 @@ impl App {
                     ui.label(coloured(true, "No ASI loader in this folder yet", WARN, false));
                 }
             }
-        });
-
-        ui.add_space(10.0);
-        ui.label(RichText::new("What this PC has").small().color(DIM));
-        glass_frame(None, 12, 14.0).show(ui, |ui| {
-            egui::Grid::new("checks")
-                .num_columns(3)
-                .spacing([14.0, 8.0])
-                .show(ui, |ui| {
-                    // ASI loader
-                    ui.label("ASI loader");
-                    match self.target.loader {
-                        Some(name) => {
-                            ui.label(coloured(true, name, OK, false));
-                        }
-                        None => {
-                            ui.label(coloured(false, "missing", WARN, false));
-                        }
-                    }
-                    if self.target.exists && self.target.loader.is_none() {
-                        if glass_button(ui, "Install ASI loader", None, true) {
-                            let ctx = ui.ctx().clone();
-                            self.install_asi_loader(&ctx);
-                        }
-                    } else {
-                        ui.label("");
-                    }
-                    ui.end_row();
-
-                    // Visual C++ runtime
-                    ui.label("Visual C++ runtime");
-                    match self.prereq {
-                        Some(true) => {
-                            ui.label(coloured(true, "ready", OK, false));
-                        }
-                        Some(false) => {
-                            ui.label(coloured(false, "missing", ERR, false));
-                        }
-                        None => {
-                            ui.label(coloured(
-                                false,
-                                if self.prereq_busy { "installing…" } else { "unknown" },
-                                DIM,
-                                false,
-                            ));
-                        }
-                    }
-                    if self.prereq == Some(false) {
-                        if glass_button(ui, "Install runtime", None, true) {
-                            let ctx = ui.ctx().clone();
-                            self.install_vc_manually(&ctx);
-                        }
-                    } else {
-                        ui.label("");
-                    }
-                    ui.end_row();
-
-                    // ViceHook
-                    ui.label("ViceHook");
-                    if vicehook_present(&self.path) {
-                        ui.label(coloured(true, "found", OK, false));
-                    } else {
-                        ui.label(coloured(false, "not found", DIM, false));
-                    }
-                    if !vicehook_present(&self.path) {
-                        if glass_button(ui, "Install ViceHook", None, self.target.exists) {
-                            let ctx = ui.ctx().clone();
-                            self.install_vicehook(&ctx);
-                        }
-                    } else {
-                        ui.label("");
-                    }
-                    ui.end_row();
-                });
-
-            ui.add_space(6.0);
             if self.target.exists {
                 let (family, note) = launcher_family(&self.path);
                 ui.horizontal_wrapped(|ui| {
@@ -1912,37 +1849,10 @@ impl App {
                     ui.label(RichText::new(note).small().color(DIM));
                 });
             }
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                let (ready, total) = self.prereq_ready();
-                let missing = self.target.exists && ready < total && !self.fix_busy;
-                if glass_button(ui, "Install what is missing", Some(ACCENT), missing) {
-                    let ctx = ui.ctx().clone();
-                    self.fix_missing(&ctx);
-                }
-                if self.fix_busy {
-                    ui.add(egui::Spinner::new().size(16.0));
-                    ui.label(RichText::new("working…").small().color(DIM));
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(
-                        RichText::new(format!("{ready} of {total} ready"))
-                            .small()
-                            .color(if ready == total { OK } else { DIM }),
-                    );
-                });
-            });
-            if !self.target.exists {
-                ui.label(
-                    RichText::new("Pick the launcher folder above first.")
-                        .small()
-                        .color(DIM),
-                );
-            }
         });
 
         if self.target.exists && self.target.exes == 0 {
-            ui.add_space(6.0);
+            ui.add_space(8.0);
             match self.target.child.clone() {
                 Some(child) => {
                     ui.horizontal(|ui| {
@@ -1970,17 +1880,152 @@ impl App {
                 }
             }
         }
+
+        ui.add_space(12.0);
+        glass_frame(None, 10, 14.0).show(ui, |ui| {
+            ui.label(strong("What happens next", 14.0));
+            for line in [
+                "1 · Checks — loaders and runtimes the mods need, installed once.",
+                "2 · Trainer — LeonidaTrainer.asi goes into this folder.",
+                "3 · Mods — optional community mods, each from its own author.",
+            ] {
+                ui.label(RichText::new(line).small().color(BODY));
+            }
+        });
     }
 
-    // ------------------------------------------------------------ step 2: trainer
+    // ------------------------------------------------------------ step 2: checks
+
+    fn step_checks(&mut self, ui: &mut egui::Ui) {
+        Self::page_head(
+            ui,
+            "What this PC needs",
+            "Three things, installed once. Anything that is already there is left alone, and you can \
+             skip a page you do not want to change.",
+        );
+
+        let loader = self.target.loader;
+        let hook = vicehook_present(&self.path);
+        glass_frame(None, 12, 14.0).show(ui, |ui| {
+            egui::Grid::new("checks")
+                .num_columns(3)
+                .spacing([14.0, 10.0])
+                .show(ui, |ui| {
+                    ui.label("ASI loader");
+                    match loader {
+                        Some(name) => {
+                            ui.label(coloured(true, name, OK, false));
+                        }
+                        None => {
+                            ui.label(coloured(false, "missing", WARN, false));
+                        }
+                    }
+                    if loader.is_none() {
+                        if glass_button(ui, "Install", None, self.target.exists) {
+                            let ctx = ui.ctx().clone();
+                            self.install_asi_loader(&ctx);
+                        }
+                    } else {
+                        ui.label("");
+                    }
+                    ui.end_row();
+
+                    ui.label("Visual C++ runtime");
+                    match self.prereq {
+                        Some(true) => {
+                            ui.label(coloured(true, "ready", OK, false));
+                        }
+                        Some(false) => {
+                            ui.label(coloured(false, "missing", ERR, false));
+                        }
+                        None => {
+                            ui.label(coloured(
+                                false,
+                                if self.prereq_busy { "installing…" } else { "checking…" },
+                                DIM,
+                                false,
+                            ));
+                        }
+                    }
+                    if self.prereq == Some(false) {
+                        if glass_button(ui, "Install", None, !self.prereq_busy) {
+                            let ctx = ui.ctx().clone();
+                            self.install_vc_manually(&ctx);
+                        }
+                    } else {
+                        ui.label("");
+                    }
+                    ui.end_row();
+
+                    ui.label("ViceHook");
+                    if hook {
+                        ui.label(coloured(true, "found", OK, false));
+                    } else {
+                        ui.label(coloured(false, "not found", DIM, false));
+                    }
+                    if !hook {
+                        if glass_button(ui, "Install", None, self.target.exists) {
+                            let ctx = ui.ctx().clone();
+                            self.install_vicehook(&ctx);
+                        }
+                    } else {
+                        ui.label("");
+                    }
+                    ui.end_row();
+                });
+        });
+
+        ui.add_space(12.0);
+        let (ready, total) = self.prereq_ready();
+        ui.horizontal(|ui| {
+            let missing = self.target.exists && ready < total && !self.fix_busy;
+            if glass_button(ui, "Install what is missing", Some(ACCENT), missing) {
+                let ctx = ui.ctx().clone();
+                self.fix_missing(&ctx);
+            }
+            if self.fix_busy {
+                ui.add(egui::Spinner::new().size(16.0));
+                ui.label(RichText::new("working…").small().color(DIM));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(
+                    RichText::new(format!("{ready} of {total} ready"))
+                        .small()
+                        .color(if ready == total { OK } else { DIM }),
+                );
+            });
+        });
+
+        ui.add_space(10.0);
+        glass_frame(None, 10, 14.0).show(ui, |ui| {
+            ui.label(strong("Launcher support", 14.0));
+            ui.label(
+                RichText::new(
+                    "Vodka, Vise, MiniXS, Larp and standalone ASI folders all work — the trainer \
+                     only needs an .asi loader.",
+                )
+                .small()
+                .color(BODY),
+            );
+            ui.label(
+                RichText::new(
+                    "ViceHook is optional; two of the community mods use it. Other game builds: \
+                     drop a build profile into profiles\\ next to the .asi.",
+                )
+                .small()
+                .color(DIM),
+            );
+        });
+    }
+
+    // ------------------------------------------------------------ step 3: trainer
 
     fn step_trainer(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Install the trainer").heading());
-        ui.label(
-            RichText::new("Two ways to get LeonidaTrainer.asi into the folder you picked.")
-                .color(BODY),
+        Self::page_head(
+            ui,
+            "Install the trainer",
+            "Two ways to drop LeonidaTrainer.asi into the folder you picked — pick one.",
         );
-        ui.add_space(6.0);
 
         let gap = 12.0;
         let card_w = ((ui.available_width() - gap) / 2.0).max(220.0);
@@ -2096,9 +2141,15 @@ impl App {
                 }
             }
         });
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new("In game: F7 opens the menu, F3 searches it, Ctrl+Shift+N toggles noclip.")
+                .small()
+                .color(DIM),
+        );
     }
 
-    // ------------------------------------------------------------ step 3: mods
+    // ------------------------------------------------------------ step 4: mods
 
     fn step_mods(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
@@ -2233,6 +2284,12 @@ impl App {
                     .color(DIM),
             );
         }
+        ui.add_space(2.0);
+        ui.label(
+            RichText::new("Skip this page if you only want the trainer — nothing here is required.")
+                .small()
+                .color(DIM),
+        );
 
         if let Some(index) = request {
             let ctx = ui.ctx().clone();
@@ -2244,7 +2301,7 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------ step 4: done
+    // ------------------------------------------------------------ step 5: done
 
     fn step_done(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new("You are ready").heading());
@@ -2261,7 +2318,7 @@ impl App {
                 Some(version) if !version.is_empty() => {
                     format!("LeonidaTrainer.asi v{version} is installed.")
                 }
-                _ => "The trainer is not installed yet — go back to step 2.".to_string(),
+                _ => "The trainer is not installed yet — go back to step 3.".to_string(),
             })
             .color(BODY),
         );
@@ -2327,7 +2384,6 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let next_label = match self.step {
                     Step::Done => "Close",
-                    Step::Mods => "Finish",
                     _ => "Next  →",
                 };
                 let can_next = match self.step {
@@ -2342,7 +2398,7 @@ impl App {
                         Step::Done => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
                         step => {
                             self.step = Step::from_index(step.index() + 1);
-                            if self.step == Step::Trainer && !self.release_asked {
+                            if self.step.index() >= Step::Trainer.index() && !self.release_asked {
                                 self.release_asked = true;
                                 let ctx = ui.ctx().clone();
                                 self.check_release(&ctx);
@@ -2489,6 +2545,7 @@ impl eframe::App for App {
                         ui.set_max_width(880.0);
                         match self.step {
                             Step::Folder => self.step_folder(ui),
+                            Step::Checks => self.step_checks(ui),
                             Step::Trainer => self.step_trainer(ui),
                             Step::Mods => self.step_mods(ui),
                             Step::Done => self.step_done(ui),

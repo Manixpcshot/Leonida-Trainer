@@ -3,6 +3,37 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.4.0] - 2026-12-20
+
+Four quick actions on the landing page, no label ever under a value, and a setup that is five small
+pages instead of four crowded ones.
+
+### Added
+- **Quick actions on the main menu.** Heal & Armour, Repair Vehicle, Clear Wanted and Warp to
+  Waypoint sit under the toggles, so the four commands people open another page for are one keypress
+  away. They are also searchable (**F3**), and a quick action never shows up twice with the page row
+  it duplicates.
+- **Setup step 2 · Checks.** The prerequisites moved out of the folder page into their own page: ASI
+  loader, Visual C++ runtime and ViceHook in one aligned table, each with its own **Install** button,
+  a **Install what is missing** run and a "2 of 3 ready" count. A short card says which launchers the
+  trainer supports, so nobody has to guess whether their launcher is covered.
+- Setup page 1 now answers one question only (**Where is your game?**): folder, loader status,
+  detected launcher family, and a "what happens next" list of the remaining steps.
+
+### Fixed
+- **Row labels could run under the right-hand value.** Every label is now measured against what is
+  left of the row and ellipsized, not only the names typed by the user, so a long "Bodyguard Weapon"
+  or a pending feature label can no longer collide with a stepper value at small scales.
+- A stepper value is capped at a little over half the row before it is ellipsized, so a long screen
+  filter name cannot squeeze the label out of the row either.
+- `menu_scale` in the INI clamped to 0.75–1.75 while the Settings row clamps to 0.80–1.50, so a
+  hand-edited file could push the overlay outside the layout range the previews cover. Both use
+  `kScaleMin`/`kScaleMax` now.
+
+### Changed
+- The wizard is five steps — Folder, Checks, Trainer, Mods, Done — one decision per page, with the
+  step bar, the previews and the footer buttons following along. Skipping a page still works.
+
 ## [1.3.0] - 2026-12-20
 
 Build profiles, a probe report, and a launcher that is named out loud.
