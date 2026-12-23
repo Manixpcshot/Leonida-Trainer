@@ -327,7 +327,8 @@ Config LoadOrCreateConfig(const std::filesystem::path& moduleDir) {
 
     Config c{};
     const std::wstring ini = iniPath.wstring();
-    ReadFloat(ini, L"hud", L"menu_scale", c.menuScale, 0.75f, 1.75f);
+    // Same range the Settings row enforces: the overlay layout is only checked between these two.
+    ReadFloat(ini, L"hud", L"menu_scale", c.menuScale, kScaleMin, kScaleMax);
     ReadInt(ini, L"hud", L"opacity", c.opacityPct, kOpacityMin, kOpacityMax);
     ReadInt(ini, L"hud", L"visible_rows", c.visibleRows, kRowsMin, kRowsMax);
     ReadInt(ini, L"hud", L"position", c.position, 0, 3);

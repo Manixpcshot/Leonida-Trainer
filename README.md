@@ -58,7 +58,8 @@ working.
 
 - Synthwave overlay drawn in-engine with Dear ImGui: neon sunset header with palm silhouettes and a city skyline, magenta/cyan rows, monospace footer with the build string.
 - **Glass UI:** translucent rounded cards for every row, magenta glow on the selection, smoked-glass panel and footer with hairline highlights, plus a full-screen backdrop (sun glow, perspective grid, corner vignette) that can be switched off with **Neon Backdrop**.
-- Seven categories plus quick toggles on the main page, drill-down pages, `F3` quick search across actions, vehicles, weapons and teleports.
+- Eleven category pages plus the main landing page: quick toggles and four one-press quick actions (heal, repair, clear wanted, warp to waypoint), drill-down pages, `F3` quick search across the quick actions, every page action, vehicles, weapons and teleports.
+- Every row label is measured against the room that is left and ellipsized, and stepper values are capped, so no label ever runs under a value at any scale from 0.80 to 1.50.
 - Full keyboard/mouse and controller navigation, live rebinding and five theme presets.
 
 ## Runtime compatibility
@@ -84,30 +85,36 @@ Two ways in, both from [Releases](https://github.com/Manixpcshot/Leonida-Trainer
 ### Setup app (recommended)
 
 1. Run `LeonidaTrainer-Setup-v<version>.exe`.
-2. **1 · Game folder** — point it at your **Vodka launcher folder** (the one with the game exe and
-   its `.asi` loader). The setup shows what it found: ASI loader, Visual C++ runtime, ViceHook.
-3. **2 · Trainer** — *Install bundled build* writes the trainer baked into the exe (no internet,
-   any launcher version), *Download vX.Y.Z* fetches the newest release zip from GitHub.
-4. **3 · Community mods** — install any of the mods below with one click.
-5. Start the game through Vodka and press `F7`.
+2. **1 · Folder** — point it at your launcher folder (the one with the game exe and its `.asi`
+   loader) — Vodka, Vise, MiniXS, Larp or a standalone ASI folder. The page shows the loader it
+   found and the launcher family it recognised, and nothing else.
+3. **2 · Checks** — ASI loader, Visual C++ runtime and ViceHook in one table. Anything already
+   installed is left alone; **Install what is missing** does the whole list in one run and the page
+   counts "2 of 3 ready". Skip it if you only want the trainer.
+4. **3 · Trainer** — *Install offline build* writes the trainer baked into the exe (no internet,
+   any launcher version), *Download & install* fetches the newest release zip from GitHub.
+5. **4 · Mods** — install any of the mods below with one click, or skip the page.
+6. **5 · Done** — what to press in game and where the folders are.
+7. Start the game through Vodka and press `F7`.
 
-The setup checks the Visual C++ runtime first and installs it from Microsoft when it is missing;
-when it is already there nothing happens. If something is missing, **Install what is missing** does
-all of it in one run — Ultimate ASI Loader (`dinput8.dll`), the Visual C++ runtime and ViceHook — and
-then reports what it did. Each of the three is also available on its own, and the panel counts
-"2 of 3 ready".
+The Visual C++ runtime is checked first and installed from Microsoft when it is missing; when it is
+already there nothing happens. Each of the three prerequisites is also available on its own.
 
 <p align="center">
-  <img src="docs/images/setup-1-folder.png" alt="Step 1: the game folder and what the PC has" width="49%">
-  <img src="docs/images/setup-2-trainer.png" alt="Step 2: offline or online trainer install" width="49%">
+  <img src="docs/images/setup-1-folder.png" alt="Step 1: the game folder" width="49%">
+  <img src="docs/images/setup-2-checks.png" alt="Step 2: prerequisites" width="49%">
 </p>
 <p align="center">
-  <img src="docs/images/setup-3-mods.png" alt="Step 3: community mods" width="49%">
-  <img src="docs/images/setup-4-done.png" alt="Step 4: what to do in game" width="49%">
+  <img src="docs/images/setup-3-trainer.png" alt="Step 3: offline or online trainer install" width="49%">
+  <img src="docs/images/setup-4-mods.png" alt="Step 4: community mods" width="49%">
+</p>
+<p align="center">
+  <img src="docs/images/setup-5-done.png" alt="Step 5: what to do in game" width="70%">
 </p>
 
-*The four steps (layout previews rendered by `tools/preview_setup.py`). The setup draws all of its
-text in [Inter](tools/fonts/OFL-inter.txt) — regular, medium and semibold, embedded subset.*
+*The five steps (layout previews rendered by `tools/preview_setup.py`, which also checks the previews
+for overlapping text). The setup draws all of its text in [Inter](tools/fonts/OFL-inter.txt) —
+regular, medium and semibold, embedded subset.*
 
 **Self-update:** the setup checks this repository's releases when it opens and shows an **Update
 setup to vX.Y.Z** button when a newer build exists — it downloads it, swaps the exe after closing

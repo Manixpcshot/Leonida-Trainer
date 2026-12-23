@@ -248,9 +248,9 @@ def glass_button(sheet: Sheet, x: float, y: float, label: str, accent=None, heig
 def top_bar(sheet: Sheet, step: int) -> None:
     sheet.logo((20, 14, 54, 48))
     sheet.text("Leonida Trainer", 62, 12, "heading", TEXT, name="title")
-    sheet.text("setup v1.3.0", 62, 41, "small", MUTED, name="setup version")
+    sheet.text("setup v1.4.0", 62, 41, "small", MUTED, name="setup version")
     x = 920.0
-    for label, accent in (("Update setup to v1.3.0", WARN), ("GitHub", None), ("Log", None)):
+    for label, accent in (("Update setup to v1.4.0", WARN), ("GitHub", None), ("Log", None)):
         width = text_w(label, "button") + 28
         x -= width
         glass_button(sheet, x, 18, label, accent)
@@ -258,7 +258,7 @@ def top_bar(sheet: Sheet, step: int) -> None:
 
     # step bar
     sheet.glass(STEP_BAR, radius=12, alpha=10, border=32, shadow=False)
-    labels = ["1  Folder", "2  Trainer", "3  Mods", "4  Done"]
+    labels = ["1  Folder", "2  Checks", "3  Trainer", "4  Mods", "5  Done"]
     x = STEP_BAR[0] + 10
     for index, label in enumerate(labels):
         if index > 0:
@@ -279,7 +279,7 @@ def nav_bar(sheet: Sheet, status: str, step: int) -> None:
     y = 582.0
     sheet.text(status, 20, y + 9, "small", BODY, name="status")
     x = 920.0
-    next_label = {0: "Next  →", 1: "Next  →", 2: "Finish", 3: "Close"}[step]
+    next_label = "Close" if step == 4 else "Next  →"
     width = text_w(next_label, "button") + 28
     x -= width
     glass_button(sheet, x, y, next_label, ACCENT, height=38)
@@ -296,14 +296,14 @@ def nav_bar(sheet: Sheet, status: str, step: int) -> None:
 
 def page_folder(sheet: Sheet) -> None:
     p = Page(sheet)
-    p.heading("Where is your Vodka launcher?")
+    p.heading("Where is your game?")
     p.body(
-        "Pick the folder that holds the game exe and its .asi loader. The trainer and any mod you "
-        "install go there; nothing else on your PC is touched."
+        "Point the setup at the launcher folder — the one with the game exe and its .asi loader. "
+        "Nothing else on your PC is touched."
     )
     p.space(4)
 
-    box = (PAGE[0], p.y, PAGE[2], p.y + 86)
+    box = (PAGE[0], p.y, PAGE[2], p.y + 92)
     sheet.glass(box, radius=14, alpha=14)
     field = (box[0] + 16, box[1] + 16, box[2] - 16 - (text_w("Browse…", "button") + 28) - 8,
              box[1] + 46)
@@ -311,51 +311,73 @@ def page_folder(sheet: Sheet) -> None:
     sheet.text("C:\\Vodka\\launchers\\Vodka", field[0] + 10, field[1] + 7, "mono", TEXT,
                name="path field")
     glass_button(sheet, field[2] + 8, field[1], "Browse…")
-    sheet.text("●  ASI loader ready: dinput8.dll", box[0] + 16, box[1] + 58, "body", OK,
+    sheet.text("●  ASI loader ready: dinput8.dll", box[0] + 16, box[1] + 56, "body", OK,
                name="loader ok")
-    p.y = box[3] + 12
+    sheet.text("Launcher", box[0] + 16, box[1] + 78, "small", MUTED, name="launcher label")
+    sheet.text("Vodka", box[0] + 16 + text_w("Launcher", "small") + 10, box[1] + 77, "small", OK,
+               name="launcher name")
+    sheet.text("mods folder sits next to the launcher exe",
+               box[0] + 16 + text_w("Launcher", "small") + text_w("Vodka", "small") + 22,
+               box[1] + 78, "small", MUTED, name="launcher note")
+    box = (PAGE[0], box[3] + 14, PAGE[2], box[3] + 14 + 92)
+    sheet.glass(box, radius=12, alpha=10)
+    sheet.text("What happens next", box[0] + 16, box[1] + 12, "strong", TEXT, name="next title")
+    y = box[1] + 38
+    for line in ("1 · Checks — loaders and runtimes the mods need, installed once.",
+                 "2 · Trainer — LeonidaTrainer.asi goes into this folder.",
+                 "3 · Mods — optional community mods, each from its own author."):
+        sheet.text(line, box[0] + 16, y, "small", BODY)
+        y += SIZES["small"][0] * 1.55
 
-    sheet.text("What this PC has", PAGE[0], p.y, "small", MUTED, name="checks label")
-    p.y += 20
+
+def page_checks(sheet: Sheet) -> None:
+    p = Page(sheet)
+    p.heading("What this PC needs")
+    p.body(
+        "Three things, installed once. Anything that is already there is left alone, and you can "
+        "skip a page you do not want to change."
+    )
+    p.space(2)
+
     rows = [
         ("ASI loader", "dinput8.dll", OK, None),
-        ("Visual C++ runtime", "ready", OK, None),
-        ("ViceHook", "not found", MUTED, "Install ViceHook"),
+        ("Visual C++ runtime", "missing", ERR, "Install"),
+        ("ViceHook", "not found", MUTED, "Install"),
     ]
-    height = 24 + len(rows) * 30 + 70
-    box = (PAGE[0], p.y, PAGE[2], p.y + height)
-    sheet.glass(box, radius=14, alpha=12)
-    y = box[1] + 10
+    box = (PAGE[0], p.y, PAGE[2], p.y + 24 + len(rows) * 30)
+    sheet.glass(box, radius=12, alpha=12)
+    y = box[1] + 14
     for label, value, color, action in rows:
-        sheet.text(label, box[0] + 16, y + 2, "body", TEXT, name=f"row {label}")
-        sheet.text(value, box[0] + 250, y + 2, "body", color, name=f"value {label}")
+        sheet.text(label, box[0] + 18, y + 1, "body", TEXT, name=f"row {label}")
+        sheet.text(value, box[0] + 232, y + 1, "body", color, name=f"value {label}")
         if action:
-            glass_button(sheet, box[2] - 16 - (text_w(action, "button") + 28), y - 4, action)
+            glass_button(sheet, box[2] - 18 - (text_w(action, "button") + 30), y - 7, action)
         y += 30
-    # the detected launcher family, above the one-click run
-    sheet.text("Launcher", box[0] + 16, y + 4, "small", MUTED, name="launcher label")
-    sheet.text("Vodka", box[0] + 16 + text_w("Launcher", "small") + 10, y + 3, "small", OK,
-               name="launcher name")
-    sheet.text("the mods folder sits next to the launcher exe",
-               box[0] + 16 + text_w("Launcher", "small") + text_w("Vodka", "small") + 22,
-               y + 4, "small", MUTED, name="launcher note")
-    y += 26
+    p.y = box[3] + 14
 
-    # footer of the panel: the one-click "install what is missing" run and its progress
-    label = "Install what is missing"
-    width = glass_button(sheet, box[0] + 16, y + 4, label, accent=ACCENT, height=34.0)
-    sheet.text("2 of 3 ready", box[2] - 16, y + 8, "small", MUTED, right=True,
-               name="prereq count")
-    p.y = box[3] + 12
-    del width
-    sheet.text("ViceHook is optional until you install a mod that needs it.", PAGE[0], p.y, "small",
-               MUTED, name="prereq note")
+    glass_button(sheet, PAGE[0], p.y + 2, "Install what is missing", accent=ACCENT, height=34.0)
+    sheet.text("2 of 3 ready", PAGE[2], p.y + 9, "small", MUTED, right=True, name="prereq count")
+    p.y += 34 + 14
+
+    box = (PAGE[0], p.y, PAGE[2], p.y + 78)
+    sheet.glass(box, radius=12, alpha=10)
+    sheet.text("Launcher support", box[0] + 16, box[1] + 12, "strong", TEXT, name="support title")
+    y = box[1] + 36
+    for line in wrap("Vodka, Vise, MiniXS, Larp and standalone ASI folders all work — the trainer "
+                     "only needs an .asi loader.", "small", box[2] - box[0] - 32):
+        sheet.text(line, box[0] + 16, y, "small", BODY)
+        y += SIZES["small"][0] * 1.4
+    for line in wrap("ViceHook is optional; two of the community mods use it. Other game builds: "
+                     "drop a build profile into profiles\\ next to the .asi.", "small",
+                     box[2] - box[0] - 32):
+        sheet.text(line, box[0] + 16, y, "small", MUTED)
+        y += SIZES["small"][0] * 1.4
 
 
 def page_trainer(sheet: Sheet) -> None:
     p = Page(sheet)
     p.heading("Install the trainer")
-    p.body("Two ways to get LeonidaTrainer.asi into the folder you picked.")
+    p.body("Two ways to drop LeonidaTrainer.asi into the folder you picked — pick one.")
     p.space(4)
 
     card_w = (p.width - 12) / 2
@@ -363,14 +385,14 @@ def page_trainer(sheet: Sheet) -> None:
     for index, (title, sub, blurb, label, accent) in enumerate([
         (
             "Offline",
-            "trainer v1.2.1 inside this setup",
+            "trainer v1.4.0 inside this setup",
             "No internet needed and it works with whatever launcher version you run.",
             "Install offline build",
             ACCENT,
         ),
         (
             "Online",
-            "v1.2.1 · 1 MB",
+            "v1.4.0 · 1 MB",
             "Downloads the newest release zip from GitHub and unpacks the .asi for you.",
             "Download & install",
             TEAL,
@@ -390,8 +412,10 @@ def page_trainer(sheet: Sheet) -> None:
 
     box = (PAGE[0], p.y, PAGE[2], p.y + 44)
     sheet.glass(box, radius=12, alpha=10)
-    sheet.text("●  LeonidaTrainer.asi v1.2.1 is in this folder", box[0] + 16, box[1] + 15,
+    sheet.text("●  LeonidaTrainer.asi v1.4.0 is in this folder", box[0] + 16, box[1] + 15,
                "body", OK, name="installed line")
+    sheet.text("In game: F7 opens the menu, F3 searches it, Ctrl+Shift+N toggles noclip.",
+               PAGE[0], box[3] + 8, "small", MUTED, name="keys line")
 
 
 def page_mods(sheet: Sheet) -> None:
@@ -417,29 +441,31 @@ def page_mods(sheet: Sheet) -> None:
          "persistent-bodyguard", WARN),
     ]
     for name, author, version, state_text, color, slug, accent in mods:
-        box = (PAGE[0], p.y, PAGE[2], p.y + 76)
+        box = (PAGE[0], p.y, PAGE[2], p.y + 68)
         sheet.glass(box, radius=12, alpha=12)
-        tile = (box[0] + 12, box[1] + 12, box[0] + 64, box[1] + 64)
+        tile = (box[0] + 10, box[1] + 8, box[0] + 62, box[1] + 60)
         sheet.tile(tile, slug, accent)
-        sheet.text(name, box[0] + 76, box[1] + 12, "strong", TEXT, name=name)
-        sheet.text(author, box[0] + 76 + text_w(name, "strong") + 10, box[1] + 15, "small", MUTED,
+        sheet.text(name, box[0] + 74, box[1] + 10, "strong", TEXT, name=name)
+        sheet.text(author, box[0] + 74 + text_w(name, "strong") + 10, box[1] + 13, "small", MUTED,
                    name=f"author {name}")
-        sheet.text(version, box[0] + 76 + text_w(name, "strong") + text_w(author, "small") + 22,
-                   box[1] + 15, "small", MUTED, name=f"version {name}")
-        sheet.text(state_text, box[0] + 76, box[1] + 40, "small", color, name=f"state {name}")
+        sheet.text(version, box[0] + 74 + text_w(name, "strong") + text_w(author, "small") + 22,
+                   box[1] + 13, "small", MUTED, name=f"version {name}")
+        sheet.text(state_text, box[0] + 74, box[1] + 36, "small", color, name=f"state {name}")
         action = "Reinstall" if state_text == "installed" else "Install"
         width = text_w(action, "button") + 30
-        glass_button(sheet, box[2] - 12 - width, box[1] + 21, action)
+        glass_button(sheet, box[2] - 12 - width, box[1] + 17, action)
         p.y = box[3] + 6
 
-    sheet.text("Two of these need ViceHook 0.10+ in the mods folder.", PAGE[0], p.y + 2, "small",
+    sheet.text("Two of these need ViceHook 0.10+ in the mods folder.", PAGE[0], p.y + 4, "small",
                WARN, name="vicehook note")
+    sheet.text("Skip this page if you only want the trainer.", PAGE[2], p.y + 4, "small", MUTED,
+               right=True, name="skip note")
 
 
 def page_done(sheet: Sheet) -> None:
     p = Page(sheet)
     p.heading("You are ready")
-    p.body("LeonidaTrainer.asi v1.2.1 is installed.")
+    p.body("LeonidaTrainer.asi v1.4.0 is installed.")
     p.body("1 community mod(s) installed.")
     p.space(4)
 
@@ -460,10 +486,11 @@ def page_done(sheet: Sheet) -> None:
 
 def main() -> None:
     pages = [
-        ("setup-1-folder.png", 0, page_folder, "Folder ok · choose the trainer install."),
-        ("setup-2-trainer.png", 1, page_trainer, "Bundled trainer installed. Press F7 in game."),
-        ("setup-3-mods.png", 2, page_mods, "GrandTheftMenu installed."),
-        ("setup-4-done.png", 3, page_done, "All done."),
+        ("setup-1-folder.png", 0, page_folder, "Folder ok · checking this PC."),
+        ("setup-2-checks.png", 1, page_checks, "ViceHook skipped — you can add it later."),
+        ("setup-3-trainer.png", 2, page_trainer, "Bundled trainer installed. Press F7 in game."),
+        ("setup-4-mods.png", 3, page_mods, "GrandTheftMenu installed."),
+        ("setup-5-done.png", 4, page_done, "All done."),
     ]
     for name, step, render, status in pages:
         sheet = Sheet()
