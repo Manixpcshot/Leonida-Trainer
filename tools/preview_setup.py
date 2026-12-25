@@ -49,6 +49,7 @@ DIM = (116, 124, 148)
 HOT = (255, 77, 126)
 SUN = (255, 181, 92)
 MINT = (67, 227, 196)
+VIOLET = (176, 140, 255)
 OK = (95, 214, 149)
 WARN = (238, 186, 88)
 ERR = (255, 110, 122)
@@ -263,8 +264,22 @@ def background(c: Canvas):
     c.glow(W * 0.99, H * 0.94, 360, MINT, peak=15)
     c.glow(W * 0.64, H * 1.04, 320, SUN, peak=11)
 
+    # Same horizon the overlay paints: rays into a vanishing point, rungs that tighten towards it.
+    horizon = H * 0.66
+    cx = W / 2
+    for i in range(20):
+        t = (i / 19 - 0.5) * 2
+        c.draw.line((cx * SS, horizon * SS, (cx + t * W * 0.9) * SS, H * SS),
+                    fill=col((255, 118, 168), 20), width=1)
+    for i in range(1, 10):
+        p = i / 9
+        y = horizon + (H - horizon) * p * p
+        c.draw.line((0, y * SS, W * SS, y * SS),
+                    fill=col((255, 118, 168), int(24 * (1 - p) + 7)), width=1)
+    c.draw.line((0, horizon * SS, W * SS, horizon * SS), fill=col((255, 96, 136), 44), width=2)
 
-def app_bar(c: Canvas, logo: Image.Image | None, version="1.4.2", update=None):
+
+def app_bar(c: Canvas, logo: Image.Image | None, version="1.5.1", update=None):
     c.rect((0, 0, W, BAR_H), PANEL)
     c.draw.line((0, BAR_H * SS, W * SS, BAR_H * SS), fill=col(LINE), width=1)
     x = 22.0
@@ -364,13 +379,23 @@ def footer(c: Canvas, status: str, state_color, back=None, next_label="Continue"
                anchor="lm")
 
 
-def page_head(c: Canvas, title: str, sub: str):
-    y = BAR_H + 30
+PAGE_ACCENT = [HOT, SUN, MINT, VIOLET, OK]
+
+
+def page_tag(c: Canvas, index: int, y: float) -> float:
+    """The step tag: number + name in the step's own accent, above the question the page answers."""
+    number, label, _ = NAV[index]
+    c.chip(CONTENT_X, y, f"{number}  ·  {label.upper()}", PAGE_ACCENT[index], height=22.0, size=10.5)
+    return y + 32
+
+
+def page_head(c: Canvas, index: int, title: str, sub: str):
+    y = page_tag(c, index, BAR_H + 28)
     c.text(CONTENT_X, y, title, SEMIBOLD, SIZES["h1"], TEXT, anchor="la", max_width=CONTENT_W,
            where=title)
     c.text(CONTENT_X, y + 40, sub, REGULAR, SIZES["body"], BODY, anchor="la",
            max_width=CONTENT_W, where=sub)
-    return y + 70
+    return y + 66
 
 
 def toast(c: Canvas, text: str, sub: str, color=OK):
@@ -378,12 +403,13 @@ def toast(c: Canvas, text: str, sub: str, color=OK):
     x1, y1 = W - 26, H - FOOT_H - 22
     box = (x1 - w, y1 - h, x1, y1)
     c.rect(box, mix(CARD, color, 0.10), 13, mix(LINE, color, 0.5), 1.0)
-    c.draw.ellipse(((box[0] + 16) * SS, (box[1] + 26) * SS, (box[0] + 32) * SS, (box[1] + 42) * SS),
+    c.draw.ellipse(((box[0] + 18) * SS, (box[1] + 26) * SS, (box[0] + 34) * SS, (box[1] + 42) * SS),
                    fill=col(mix(CARD, color, 0.25)), outline=col(color), width=max(1, SS))
-    cx, cy = box[0] + 24, box[1] + 34
+    cx, cy = box[0] + 26, box[1] + 34
     c.draw.line(((cx - 4) * SS, cy * SS, (cx - 1) * SS, (cy + 3) * SS), fill=col(color), width=2 * SS)
     c.draw.line(((cx - 1) * SS, (cy + 3) * SS, (cx + 5) * SS, (cy - 4) * SS), fill=col(color),
                 width=2 * SS)
+    c.rect((box[0], box[1] + 8, box[0] + 3, box[3] - 8), color, 2)
     c.text(box[0] + 44, box[1] + 22, text, MEDIUM, 12.5, TEXT, anchor="lm", max_width=w - 60,
            where=text)
     c.text(box[0] + 44, box[1] + 40, sub, REGULAR, 11.5, DIM, anchor="lm", max_width=w - 60,
@@ -399,12 +425,12 @@ def scene_folder(c: Canvas, logo):
     sidebar(c, 0,
             [("active", HOT), ("todo", DIM), ("todo", DIM), ("todo", DIM), ("todo", DIM)],
             "0 of 3 checks ready", "trainer not installed")
-    y = page_head(c, "Where is your game?",
+    y = page_head(c, 0, "Where is your game?",
                   "Point the setup at your launcher folder — the one with the game exe and its ASI "
                   "loader. Nothing else on this PC is touched.")
 
     # ---- folder card
-    card_h = 198.0
+    card_h = 210.0
     c.card((CONTENT_X, y, CONTENT_X + CONTENT_W, y + card_h))
     c.caps(CONTENT_X + 20, y + 20, "GAME FOLDER")
     field = (CONTENT_X + 20, y + 42, CONTENT_X + CONTENT_W - 138, y + 88)
@@ -422,14 +448,17 @@ def scene_folder(c: Canvas, logo):
              "Auto-detect", "quiet", size=12.0)
     c.draw.line(((CONTENT_X + 20) * SS, (y + 144) * SS, (CONTENT_X + CONTENT_W - 20) * SS,
                  (y + 144) * SS), fill=col(LINE), width=1)
-    c.text(CONTENT_X + 20, y + 164,
+    c.text(CONTENT_X + 20, y + 160,
            "Everything below is read from this folder: the launcher family, the loader and the files "
            "already installed.", REGULAR, 11.5, DIM, anchor="lm", max_width=CONTENT_W - 40,
            where="folder footnote")
+    c.text(CONTENT_X + 20, y + 180,
+           "…or drop the folder anywhere on this window.", REGULAR, 11.5, mix(DIM, MINT, 0.45),
+           anchor="lm")
 
     # ---- where to look card
     y2 = y + card_h + GAP
-    look_h = 158.0
+    look_h = 150.0
     c.card((CONTENT_X, y2, CONTENT_X + CONTENT_W, y2 + look_h))
     c.caps(CONTENT_X + 20, y2 + 20, "WHERE TO LOOK")
     rows = [
@@ -449,7 +478,7 @@ def scene_folder(c: Canvas, logo):
 
     # ---- this run card
     y3 = y2 + look_h + GAP
-    run_h = 96.0
+    run_h = 90.0
     c.card((CONTENT_X, y3, CONTENT_X + CONTENT_W, y3 + run_h))
     c.caps(CONTENT_X + 20, y3 + 20, "THIS RUN")
     c.text(CONTENT_X + 20, y3 + 46, "Five short pages · about a minute · nothing is written until "
@@ -473,7 +502,7 @@ def scene_checks(c: Canvas, logo):
     sidebar(c, 1,
             [("done", MINT), ("active", HOT), ("todo", DIM), ("todo", DIM), ("todo", DIM)],
             "1 of 3 checks ready", "trainer not installed")
-    y = page_head(c, "What this PC needs",
+    y = page_head(c, 1, "What this PC needs",
                   "Three things, installed once. Whatever is already there is left alone — no "
                   "download, no change.")
 
@@ -486,7 +515,7 @@ def scene_checks(c: Canvas, logo):
          "install", WARN, "Install"),
     ]
     for title, note, state, color, action in rows:
-        height = 96.0
+        height = 90.0
         c.card((CONTENT_X, y, CONTENT_X + CONTENT_W, y + height))
         cx, cy = CONTENT_X + 46, y + height / 2
         c.draw.ellipse(((cx - 17) * SS, (cy - 17) * SS, (cx + 17) * SS, (cy + 17) * SS),
@@ -513,19 +542,19 @@ def scene_checks(c: Canvas, logo):
         y += height + 12
 
     y += 4
-    c.button((CONTENT_X, y, CONTENT_X + 268, y + 42), "Install the 2 missing", "primary")
-    c.button((CONTENT_X + 278, y, CONTENT_X + 278 + 176, y + 42), "Re-check this PC", "quiet")
-    c.text(CONTENT_X + CONTENT_W, y + 21, "1 of 3 ready", REGULAR, 12.0, DIM, anchor="rm")
+    c.button((CONTENT_X, y, CONTENT_X + 268, y + 40), "Install the 2 missing", "primary")
+    c.button((CONTENT_X + 278, y, CONTENT_X + 278 + 176, y + 40), "Re-check this PC", "quiet")
+    c.text(CONTENT_X + CONTENT_W, y + 20, "1 of 3 ready", REGULAR, 12.0, DIM, anchor="rm")
 
-    y += 62
-    support_h = 108.0
+    y += 56
+    support_h = 96.0
     c.card((CONTENT_X, y, CONTENT_X + CONTENT_W, y + support_h))
     c.caps(CONTENT_X + 20, y + 20, "LAUNCHER SUPPORT")
-    c.text(CONTENT_X + 20, y + 48,
+    c.text(CONTENT_X + 20, y + 44,
            "Vodka, Vise, MiniXS, Larp and standalone ASI folders all work — the trainer only needs "
            "an .asi loader.", REGULAR, 12.5, BODY, anchor="lm", max_width=CONTENT_W - 40,
            where="launcher support")
-    c.text(CONTENT_X + 20, y + 74,
+    c.text(CONTENT_X + 20, y + 70,
            "Other game builds: drop a build profile into profiles\\ next to the .asi, no new "
            "release needed.", REGULAR, 11.5, DIM, anchor="lm", max_width=CONTENT_W - 40,
            where="launcher support note")
@@ -542,18 +571,18 @@ def scene_trainer(c: Canvas, logo):
     sidebar(c, 2,
             [("done", MINT), ("part", WARN), ("active", HOT), ("todo", DIM), ("todo", DIM)],
             "2 of 3 checks ready", "trainer not installed")
-    y = page_head(c, "Install the trainer",
+    y = page_head(c, 2, "Install the trainer",
                   "One file goes into the folder you picked. Take the build baked into this setup, "
                   "or the newest release from GitHub.")
 
     gap = GAP
     w = (CONTENT_W - gap) / 2
-    card_h = 238.0
+    card_h = 226.0
     specs = [
-        ("BUNDLED", MINT, "Offline build", "trainer v1.4.2 · inside this setup",
+        ("BUNDLED", MINT, "Offline build", "trainer v1.5.1 · inside this setup",
          "No internet needed. Works with any launcher version you run.", "Install offline build",
          True),
-        ("NEWEST", SUN, "From GitHub", "v1.4.2 · 1.9 MB",
+        ("NEWEST", SUN, "From GitHub", "v1.5.1 · 1.9 MB",
          "Downloads the newest release zip and unpacks the .asi for you.", "Download & install",
          False),
     ]
@@ -580,7 +609,7 @@ def scene_trainer(c: Canvas, logo):
              "Folder", "ghost", size=12.5)
 
     y3 = y2 + 84 + GAP
-    write_h = 100.0
+    write_h = 96.0
     c.card((CONTENT_X, y3, CONTENT_X + CONTENT_W, y3 + write_h))
     c.caps(CONTENT_X + 20, y3 + 20, "WHAT GETS WRITTEN")
     for index, (file, note) in enumerate([
@@ -604,7 +633,7 @@ def scene_trainer(c: Canvas, logo):
         x += key_w + 8
         x += c.text(x, y4 + 8, what, REGULAR, 11.5, DIM, anchor="lm") + 18
 
-    toast(c, "Offline build installed", "LeonidaTrainer.asi v1.4.2 · 412 KB", OK)
+    toast(c, "Offline build installed", "LeonidaTrainer.asi v1.5.1 · 412 KB", OK)
     footer(c, "Bundled build is the safest choice — no internet needed.", HOT, "Back", "Continue",
            progress=2)
 
@@ -617,13 +646,19 @@ def scene_mods(c: Canvas, logo, art):
     app_bar(c, logo)
     sidebar(c, 3,
             [("done", MINT), ("part", WARN), ("done", MINT), ("active", HOT), ("todo", DIM)],
-            "2 of 3 checks ready", "trainer v1.4.2 installed")
-    y = page_head(c, "Community mods",
-                  "Optional. Each one comes from its author's own GitHub release, into the "
-                  "launcher's mods folder. Nothing is bundled here.")
+            "2 of 3 checks ready", "trainer v1.5.1 installed")
+    y = page_tag(c, 3, BAR_H + 28)
+    c.text(CONTENT_X, y, "Community mods", SEMIBOLD, SIZES["h1"], TEXT, anchor="la")
     refresh_w = 92.0
-    c.button((CONTENT_X + CONTENT_W - refresh_w, BAR_H + 26, CONTENT_X + CONTENT_W, BAR_H + 60),
+    c.button((CONTENT_X + CONTENT_W - refresh_w, y - 4, CONTENT_X + CONTENT_W, y + 30),
              "Refresh", "ghost", size=12.5)
+    count_w = c.chip(0, 0, "1 of 4 installed", MINT, height=24.0, size=11.0, dot=True)
+    c.chip(CONTENT_X + CONTENT_W - refresh_w - 8 - count_w, y + 1, "1 of 4 installed", MINT,
+           height=24.0, size=11.0, dot=True)
+    c.text(CONTENT_X, y + 40, "Optional. Each one comes from its author's own GitHub release, into "
+           "the launcher's mods folder. Nothing is bundled here.", REGULAR, SIZES["body"], BODY,
+           anchor="la", max_width=CONTENT_W, where="mods intro")
+    y += 70
 
     mods = [
         ("GrandTheftMenu", "APOTHEKKER", "Menu with vehicles, weapons, money and missions.",
@@ -672,24 +707,28 @@ def scene_done(c: Canvas, logo):
     app_bar(c, logo)
     sidebar(c, 4,
             [("done", MINT), ("part", WARN), ("done", MINT), ("done", MINT), ("active", HOT)],
-            "2 of 3 checks ready", "trainer v1.4.2 installed")
-    y = page_head(c, "You are ready",
+            "2 of 3 checks ready", "trainer v1.5.1 installed")
+    y = page_head(c, 4, "You are ready",
                   "Read from the disk just now, not remembered from an earlier page. Start the game "
                   "through your launcher and press F7.")
 
     hero_h = 190.0
     c.card((CONTENT_X, y, CONTENT_X + CONTENT_W, y + hero_h), accent=OK)
     cx, cy = CONTENT_X + 68, y + hero_h / 2
+    for ring in (1, 2, 3):
+        r = (33 + ring * 6) * SS
+        c.draw.ellipse((cx * SS - r, cy * SS - r, cx * SS + r, cy * SS + r),
+                       outline=col(OK, 26), width=max(1, round(1.0 * SS)))
     c.draw.ellipse(((cx - 34) * SS, (cy - 34) * SS, (cx + 34) * SS, (cy + 34) * SS),
                    fill=col(mix(CARD, OK, 0.18)), outline=col(mix(OK, CARD, 0.3)), width=2 * SS)
     c.draw.line(((cx - 14) * SS, (cy + 1) * SS, (cx - 3) * SS, (cy + 12) * SS), fill=col(OK),
                 width=4 * SS)
     c.draw.line(((cx - 3) * SS, (cy + 12) * SS, (cx + 16) * SS, (cy - 13) * SS), fill=col(OK),
                 width=4 * SS)
-    c.text(CONTENT_X + 128, y + 46, "LeonidaTrainer.asi v1.4.2", SEMIBOLD, 18.0, TEXT, anchor="lm")
+    c.text(CONTENT_X + 128, y + 46, "LeonidaTrainer.asi v1.5.1", SEMIBOLD, 18.0, TEXT, anchor="lm")
     c.text(CONTENT_X + 128, y + 70, "412 KB · installed just now", REGULAR, 12.0, DIM, anchor="lm")
     checks = [
-        ("Trainer", "v1.4.2 · 412 KB", True),
+        ("Trainer", "v1.5.1 · 412 KB", True),
         ("ASI loader", "dinput8.dll", True),
         ("Visual C++ runtime", "missing", False),
         ("ViceHook", "not installed · optional", False),

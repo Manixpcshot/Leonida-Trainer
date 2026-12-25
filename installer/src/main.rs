@@ -351,6 +351,17 @@ impl Step {
         }
     }
 
+    /// The colour this step is drawn in: the page tag, the sidebar dot and the finish card all agree.
+    fn accent(self) -> Color32 {
+        match self {
+            Step::Folder => HOT,
+            Step::Checks => SUN,
+            Step::Trainer => MINT,
+            Step::Mods => VIOLET,
+            Step::Finish => OK,
+        }
+    }
+
     fn number(self) -> &'static str {
         match self {
             Step::Folder => "01",
@@ -998,6 +1009,7 @@ const DIM: Color32 = Color32::from_rgb(116, 124, 148);
 const HOT: Color32 = Color32::from_rgb(255, 77, 126);
 const SUN: Color32 = Color32::from_rgb(255, 181, 92);
 const MINT: Color32 = Color32::from_rgb(67, 227, 196);
+const VIOLET: Color32 = Color32::from_rgb(176, 140, 255);
 const OK: Color32 = Color32::from_rgb(95, 214, 149);
 const WARN: Color32 = Color32::from_rgb(238, 186, 88);
 const ERR: Color32 = Color32::from_rgb(255, 110, 122);
@@ -1095,6 +1107,39 @@ fn paint_background(ctx: &egui::Context, time: f64) {
         rect.width() * 0.26,
         SUN,
         12.0,
+    );
+
+    // The horizon from the overlay's own artwork: a faint grid that recedes under the page and fades
+    // out before it reaches the cards. It is decoration only — every panel above it stays opaque.
+    let horizon = rect.top() + rect.height() * 0.66;
+    let vanish = egui::pos2(
+        rect.center().x + (time * 0.05).sin() as f32 * 14.0,
+        horizon,
+    );
+    let grid = |alpha: u8| Color32::from_rgba_unmultiplied(255, 118, 168, alpha);
+    for ray in 0..20 {
+        let t = (ray as f32 / 19.0 - 0.5) * 2.0;
+        painter.line_segment(
+            [
+                vanish,
+                egui::pos2(rect.center().x + t * rect.width() * 0.9, rect.bottom()),
+            ],
+            Stroke::new(1.0_f32, grid(20)),
+        );
+    }
+    let rungs = 9;
+    for rung in 1..=rungs {
+        let p = rung as f32 / rungs as f32;
+        let y = horizon + (rect.bottom() - horizon) * p * p;
+        let alpha = (24.0 * (1.0 - p) + 7.0) as u8;
+        painter.line_segment(
+            [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+            Stroke::new(1.0_f32, grid(alpha)),
+        );
+    }
+    painter.line_segment(
+        [egui::pos2(rect.left(), horizon), egui::pos2(rect.right(), horizon)],
+        Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(255, 96, 136, 44)),
     );
 }
 
@@ -1226,6 +1271,13 @@ fn button(
     let radius = (height * 0.28).min(11.0);
     let hovered = enabled && response.hovered();
     let pressed = enabled && response.is_pointer_button_down_on();
+    // A 90 ms fade instead of a hard swap: the pointer moving across a row of buttons no longer makes
+    // them blink. The id follows the position, so two buttons with the same label keep their own fade.
+    let fade = ui.ctx().animate_bool_with_time(
+        egui::Id::new(("btn-fade", label, rect.left() as i32, rect.top() as i32)),
+        hovered,
+        0.09,
+    );
     let painter = ui.painter().clone();
 
     match kind {
@@ -1244,10 +1296,11 @@ fn button(
                     mix(HOT, SUN, t0 * 0.85),
                 );
             }
+            if fade > 0.01 {
+                painter.rect_filled(rect, radius, Color32::from_white_alpha((22.0 * fade) as u8));
+            }
             if pressed {
                 painter.rect_filled(rect, radius, Color32::from_black_alpha(45));
-            } else if hovered {
-                painter.rect_filled(rect, radius, Color32::from_white_alpha(20));
             }
             painter.line_segment(
                 [
@@ -1259,23 +1312,20 @@ fn button(
             painter.text(rect.center(), Align2::CENTER_CENTER, label, font, Color32::WHITE);
         }
         _ => {
-            let (fill, border, ink) = match (kind, enabled) {
-                (Btn::Ghost, true) => (CARD_HI, LINE, TEXT),
-                (Btn::Quiet, true) => (INK, LINE, BODY),
-                (Btn::Warn, true) => (mix(CARD, WARN, 0.22), mix(LINE, WARN, 0.55), mix(TEXT, WARN, 0.5)),
-                (_, false) => (CARD, LINE, DIM),
+            let (base, hover_fill, border, ink) = match (kind, enabled) {
+                (Btn::Ghost, true) => (CARD_HI, mix(CARD_HI, TEXT, 0.08), LINE, TEXT),
+                (Btn::Quiet, true) => (INK, mix(INK, TEXT, 0.07), LINE, BODY),
+                (Btn::Warn, true) => (
+                    mix(CARD, WARN, 0.22),
+                    mix(CARD, WARN, 0.32),
+                    mix(LINE, WARN, 0.55),
+                    mix(TEXT, WARN, 0.5),
+                ),
+                (_, false) => (CARD, CARD, LINE, DIM),
                 // Primary with enabled == false falls through here on purpose.
-                (Btn::Primary, true) => (CARD_HI, LINE, TEXT),
+                (Btn::Primary, true) => (CARD_HI, CARD_HI, LINE, TEXT),
             };
-            let fill = if hovered {
-                match kind {
-                    Btn::Quiet => mix(INK, TEXT, 0.07),
-                    Btn::Warn => mix(CARD, WARN, 0.3),
-                    _ => mix(CARD_HI, TEXT, 0.08),
-                }
-            } else {
-                fill
-            };
+            let fill = mix(base, hover_fill, fade);
             let fill = if pressed { mix(fill, Color32::BLACK, 0.2) } else { fill };
             painter.rect_filled(rect, radius, fill);
             painter.rect_stroke(rect, radius, Stroke::new(1.0_f32, border));
@@ -1317,13 +1367,55 @@ fn chip(ui: &mut egui::Ui, label: &str, color: Color32, dot: bool, height: f32) 
     );
 }
 
-/// The eyebrow above a card: small, uppercase and quiet, so it does not compete with the heading.
+/// The eyebrow above a card: small, uppercase, letter-spaced and quiet, so it does not compete with
+/// the heading. Drawn glyph by glyph because egui has no tracking on a text run.
 fn caps(ui: &mut egui::Ui, label: &str, color: Color32) {
-    ui.label(
-        RichText::new(label)
-            .font(FontId::new(10.5, FontFamily::Name("semibold".into())))
-            .color(color),
-    );
+    let font = FontId::new(10.5, FontFamily::Name("semibold".into()));
+    let tracking = 1.1;
+    let widths: Vec<f32> = label
+        .chars()
+        .map(|glyph| ui.fonts(|fonts| fonts.glyph_width(&font, glyph)))
+        .collect();
+    let total = widths.iter().sum::<f32>() + tracking * widths.len().saturating_sub(1) as f32;
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(total.ceil(), 14.0), egui::Sense::hover());
+    let painter = ui.painter();
+    let mut x = rect.left();
+    for (glyph, width) in label.chars().zip(widths.iter()) {
+        painter.text(
+            egui::pos2(x, rect.center().y),
+            Align2::LEFT_CENTER,
+            glyph,
+            font.clone(),
+            color,
+        );
+        x += width + tracking;
+    }
+}
+
+/// A dashed frame, for the "drop something here" state.
+fn dashed_rect(painter: &egui::Painter, rect: Rect, color: Color32) {
+    let stroke = Stroke::new(2.0_f32, color);
+    let (dash, gap) = (12.0, 8.0);
+    let mut x = rect.left();
+    while x < rect.right() {
+        let end = (x + dash).min(rect.right());
+        painter.line_segment([egui::pos2(x, rect.top()), egui::pos2(end, rect.top())], stroke);
+        painter.line_segment(
+            [egui::pos2(x, rect.bottom()), egui::pos2(end, rect.bottom())],
+            stroke,
+        );
+        x += dash + gap;
+    }
+    let mut y = rect.top();
+    while y < rect.bottom() {
+        let end = (y + dash).min(rect.bottom());
+        painter.line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.left(), end)], stroke);
+        painter.line_segment(
+            [egui::pos2(rect.right(), y), egui::pos2(rect.right(), end)],
+            stroke,
+        );
+        y += dash + gap;
+    }
 }
 
 /// A card: rounded glass with a hairline and a lighter top edge. `min_height` is what keeps two cards
@@ -2353,7 +2445,41 @@ impl App {
                     });
             });
 
+        self.paint_drop_hint(ctx);
         self.paint_toasts(ctx);
+    }
+
+    /// While something is being dragged over the window, say what dropping it will do. The overlay
+    /// sits above everything and costs nothing when no drag is in flight.
+    fn paint_drop_hint(&self, ctx: &egui::Context) {
+        if ctx.input(|i| i.raw.hovered_files.is_empty()) {
+            return;
+        }
+        let rect = ctx.screen_rect().shrink(12.0);
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("drop-hint"),
+        ));
+        painter.rect_filled(
+            rect,
+            14.0,
+            Color32::from_rgba_unmultiplied(10, 12, 20, 214),
+        );
+        dashed_rect(&painter, rect, MINT);
+        painter.text(
+            rect.center() - egui::vec2(0.0, 12.0),
+            Align2::CENTER_CENTER,
+            "Drop the launcher folder",
+            FontId::new(20.0, FontFamily::Name("semibold".into())),
+            TEXT,
+        );
+        painter.text(
+            rect.center() + egui::vec2(0.0, 14.0),
+            Align2::CENTER_CENTER,
+            "the one with the game exe and its ASI loader",
+            FontId::new(12.5, FontFamily::Proportional),
+            DIM,
+        );
     }
 
     /// A folder dropped on the window is the same as picking it.
@@ -2656,9 +2782,12 @@ impl App {
         for (index, toast) in self.toasts.iter().rev().enumerate() {
             let age = now - toast.born;
             let fade = ((life - age) / 0.9).clamp(0.0, 1.0) as f32;
+            // Slide in from the right edge over 160 ms, easing out, and fade at the end of its life.
+            let enter = (age / 0.16).clamp(0.0, 1.0) as f32;
+            let slide = (1.0 - enter).powi(3) * 28.0;
             let size = egui::vec2(302.0, 62.0);
             let pos = egui::pos2(
-                screen.right() - 26.0 - size.x,
+                screen.right() - 26.0 - size.x + slide,
                 screen.bottom() - FOOT_H - 22.0 - size.y - index as f32 * (size.y + 8.0),
             );
             let area = egui::Area::new(egui::Id::new(("toast", index)))
@@ -2682,12 +2811,18 @@ impl App {
                     13.0,
                     Stroke::new(1.0_f32, alpha(mix(LINE, toast.color, 0.5))),
                 );
+                // A 3 px spine in the state colour, so the kind of news reads before the words do.
+                painter.rect_filled(
+                    egui::Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height())),
+                    2.0,
+                    alpha(toast.color),
+                );
                 status_mark(
                     painter,
-                    egui::pos2(rect.left() + 26.0, rect.center().y),
+                    egui::pos2(rect.left() + 28.0, rect.center().y),
                     9.0,
                     alpha(toast.color),
-                    true,
+                    toast.color != ERR,
                 );
                 painter.text(
                     egui::pos2(rect.left() + 44.0, rect.top() + 22.0),
@@ -2720,15 +2855,32 @@ impl App {
         }
     }
 
-    fn page_head(ui: &mut egui::Ui, title: &str, intro: &str) {
-        ui.label(RichText::new(title).font(FontId::new(26.0, FontFamily::Name("semibold".into()))).color(TEXT));
+    /// Every page opens the same way: the step tag, the question the page answers, and one line of
+    /// context. The tag carries the step's own accent, so the page and the sidebar agree.
+    fn page_head(&self, ui: &mut egui::Ui, title: &str, intro: &str) {
+        let step = self.step;
+        ui.horizontal(|ui| {
+            chip(
+                ui,
+                &format!("{} · {}", step.number(), step.label().to_uppercase()),
+                step.accent(),
+                false,
+                22.0,
+            );
+        });
+        ui.add_space(10.0);
+        ui.label(
+            RichText::new(title)
+                .font(FontId::new(26.0, FontFamily::Name("semibold".into())))
+                .color(TEXT),
+        );
         ui.add_space(6.0);
         ui.label(body(intro, 13.5).color(BODY));
-        ui.add_space(18.0);
+        ui.add_space(14.0);
     }
 
     fn page_folder(&mut self, ui: &mut egui::Ui) {
-        Self::page_head(
+        self.page_head(
             ui,
             "Where is your game?",
             "Point the setup at your launcher folder — the one with the game exe and its ASI loader. \
@@ -2738,7 +2890,7 @@ impl App {
         let mut browse = false;
         let mut detect = false;
         let mut changed = false;
-        card(ui, None, 198.0, |ui| {
+        card(ui, None, 210.0, |ui| {
             caps(ui, "GAME FOLDER", DIM);
             ui.add_space(10.0);
             ui.horizontal(|ui| {
@@ -2792,6 +2944,14 @@ impl App {
                     11.5,
                 )
                 .color(DIM),
+            );
+            ui.add_space(2.0);
+            ui.label(
+                body(
+                    "…or drop the folder anywhere on this window.",
+                    11.5,
+                )
+                .color(mix(DIM, MINT, 0.45)),
             );
         });
 
@@ -2885,7 +3045,7 @@ impl App {
     }
 
     fn page_checks(&mut self, ui: &mut egui::Ui) {
-        Self::page_head(
+        self.page_head(
             ui,
             "What this PC needs",
             "Three things, installed once. Whatever is already there is left alone — no download, no \
@@ -3030,7 +3190,7 @@ impl App {
     }
 
     fn page_trainer(&mut self, ui: &mut egui::Ui) {
-        Self::page_head(
+        self.page_head(
             ui,
             "Install the trainer",
             "One file goes into the folder you picked. Take the build baked into this setup, or the \
@@ -3227,6 +3387,21 @@ impl App {
 
     fn page_mods(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
+            chip(
+                ui,
+                &format!("{} · {}", self.step.number(), self.step.label().to_uppercase()),
+                self.step.accent(),
+                false,
+                22.0,
+            );
+        });
+        ui.add_space(10.0);
+        let installed = self
+            .mods
+            .iter()
+            .filter(|state| state.phase == Phase::Done)
+            .count();
+        ui.horizontal(|ui| {
             ui.label(semibold("Community mods", 26.0).color(TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if button(ui, "Refresh", Btn::Ghost, !self.busy(), 92.0, 32.0)
@@ -3236,6 +3411,14 @@ impl App {
                     let ctx = ui.ctx().clone();
                     self.retry_mods(&ctx);
                 }
+                ui.add_space(8.0);
+                chip(
+                    ui,
+                    &format!("{installed} of {} installed", MODS.len()),
+                    if installed == 0 { DIM } else { MINT },
+                    true,
+                    24.0,
+                );
             });
         });
         ui.add_space(6.0);
@@ -3380,7 +3563,7 @@ impl App {
             .filter(|(state, _)| state.phase == Phase::Done)
             .count();
 
-        Self::page_head(
+        self.page_head(
             ui,
             if trainer_ready { "You are ready" } else { "Almost there" },
             if trainer_ready {
@@ -3396,6 +3579,19 @@ impl App {
         card(ui, trainer_ready.then_some(OK), 190.0, |ui| {
             ui.horizontal(|ui| {
                 let (mark, _) = ui.allocate_exact_size(egui::vec2(76.0, 76.0), egui::Sense::hover());
+                if trainer_ready {
+                    // three quiet rings, the same halo the overlay puts around a selected row
+                    for ring in 1..=3 {
+                        ui.painter().circle_stroke(
+                            mark.center(),
+                            33.0 + ring as f32 * 6.0,
+                            Stroke::new(
+                                1.0_f32,
+                                Color32::from_rgba_unmultiplied(OK.r(), OK.g(), OK.b(), 26),
+                            ),
+                        );
+                    }
+                }
                 status_mark(
                     ui.painter(),
                     mark.center(),

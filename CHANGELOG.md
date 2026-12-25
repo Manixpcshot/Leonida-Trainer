@@ -3,6 +3,31 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.5.1] - 2026-12-25
+
+A design pass on the new launcher, and two small fixes in the overlay.
+
+### Changed
+- **Every page is tagged.** A step tag above the title ("01 · GAME FOLDER") carries the step's own
+  accent — pink, amber, mint, violet, green — so the page, its sidebar row and its dot are the same
+  colour. The Finish page glows: three quiet rings around the tick, the same halo the overlay puts
+  around a selected row.
+- **The horizon moved in.** The background now paints the overlay's own artwork: rays into a
+  vanishing point and rungs that tighten towards it, fading out before they reach the cards.
+- **Eyebrows are letter-spaced** ("G A M E  F O L D E R"), drawn glyph by glyph because egui has no
+  tracking on a text run. The previews and the window now agree on it.
+- **Buttons fade instead of snapping** (90 ms) when the pointer crosses them, and toasts slide in
+  from the right with a 3 px spine in the colour of the news — a tick for done, `!` for a failure.
+- **Dropping a folder is now visible while you do it:** a dashed frame and a two-line hint cover the
+  window as soon as a drag is over it, and step 1 says the window takes drops.
+- The mods page counts what is installed ("1 of 4 installed") next to Refresh.
+
+### Fixed
+- **`std::clamp(v, 0, rowCount - 1)` in the overlay's mouse-wheel branch** was only safe because a
+  hovered row implies at least one row. An empty page would have made that clamp undefined; the
+  count is checked now.
+- Removed `kColRow`, a colour constant nothing in the menu painted any more.
+
 ## [1.5.0] - 2026-12-25
 
 The setup is rebuilt from scratch. Same jobs, new window: an app bar, a sidebar of steps, one page

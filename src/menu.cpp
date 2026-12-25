@@ -57,7 +57,6 @@ struct RowDef {
 
 // Leonida Trainer palette: navy #0A0D18 panels, magenta #FF2A85 selection, sky #29C2FF accents, gold #FFB02E sun.
 ImU32 kColPanel = IM_COL32(10, 13, 24, 228);                // deep smoked navy, alpha follows Background Opacity
-constexpr ImU32 kColRow = IM_COL32(16, 20, 36, 232);
 ImU32 kColIndexBar = IM_COL32(6, 8, 15, 245);
 ImU32 kColFooter = IM_COL32(8, 10, 19, 228);
 ImU32 kColMagenta = IM_COL32(255, 42, 133, 255);            // #FF2A85 primary accent (theme)
@@ -1358,7 +1357,8 @@ void Render(bool* open, Config& config) {
                 if (rd.numeric && io.MouseWheel != 0.0f) {
                     sel = i;
                     act = { false, io.MouseWheel > 0.0f ? 1 : -1, 1.0f, false };
-                } else if (io.MouseWheel != 0.0f) {
+                } else if (io.MouseWheel != 0.0f && rowCount > 0) {
+                    // rowCount is checked: clamp(v, 0, -1) would be undefined for an empty page.
                     sel = std::clamp(sel + (io.MouseWheel < 0.0f ? 1 : -1), 0, rowCount - 1);
                 }
             }
