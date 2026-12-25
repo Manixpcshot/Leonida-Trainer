@@ -84,21 +84,28 @@ Two ways in, both from [Releases](https://github.com/Manixpcshot/Leonida-Trainer
 
 ### Setup app (recommended)
 
-1. Run `LeonidaTrainer-Setup-v<version>.exe`.
-2. **1 · Folder** — point it at your launcher folder (the one with the game exe and its `.asi`
-   loader) — Vodka, Vise, MiniXS, Larp or a standalone ASI folder. The page shows the loader it
-   found and the launcher family it recognised, and nothing else.
-3. **2 · Checks** — ASI loader, Visual C++ runtime and ViceHook in one table. Anything already
-   installed is left alone; **Install what is missing** does the whole list in one run and the page
-   counts "2 of 3 ready". Skip it if you only want the trainer.
-4. **3 · Trainer** — *Install offline build* writes the trainer baked into the exe (no internet,
-   any launcher version), *Download & install* fetches the newest release zip from GitHub.
-5. **4 · Mods** — install any of the mods below with one click, or skip the page.
-6. **5 · Done** — what to press in game and where the folders are.
+1. Run `LeonidaTrainer-Setup-v<version>.exe`. It opens on **Game folder**, and it usually already
+   knows the answer: the folder you picked last time is remembered, and otherwise the setup looks in
+   the places a launcher is unpacked to and fills the field in. `Browse…` picks one by hand, a folder
+   dropped on the window counts too, and **Auto-detect** runs the search again.
+2. **01 · Game folder** — the page reads the folder back: the `.asi` loader it found, the launcher
+   family it recognised (Vodka, Vise, MiniXS, Larp, standalone ASI) and where `mods\` will go.
+3. **02 · Checks** — ASI loader, Visual C++ runtime and ViceHook, each with its own **Install**
+   button and the count "2 of 3 ready". **Install the 2 missing** does the whole list in one run.
+   Nothing here is installed behind your back: the runtime is *checked* when the window opens and
+   installed only when you press the button. Skip the page if you only want the trainer.
+4. **03 · Trainer** — *Install offline build* writes the trainer baked into the exe (no internet, any
+   launcher version), *From GitHub* fetches the newest release zip. An existing copy is backed up to
+   `.asi.bak` first, and the page shows the version, size and path that are on disk now.
+5. **04 · Mods** — install any of the mods below with one click, or skip the page.
+6. **05 · Finish** — a check read from the disk just now (trainer, loader, runtime, ViceHook, mods),
+   what to press in game, and shortcuts to every folder involved.
 7. Start the game through Vodka and press `F7`.
 
-The Visual C++ runtime is checked first and installed from Microsoft when it is missing; when it is
-already there nothing happens. Each of the three prerequisites is also available on its own.
+The sidebar shows where each step stands — done, partly done, current — and any step can be opened
+once a folder is known, so nothing has to be visited in order. `Ctrl+1` … `Ctrl+5` jump between the
+pages, `F1` opens the log, and every button that starts a download disables itself (and its
+neighbours) until that job is finished, so a double click cannot start the same install twice.
 
 <p align="center">
   <img src="docs/images/setup-1-folder.png" alt="Step 1: the game folder" width="49%">
@@ -112,9 +119,11 @@ already there nothing happens. Each of the three prerequisites is also available
   <img src="docs/images/setup-5-done.png" alt="Step 5: what to do in game" width="70%">
 </p>
 
-*The five steps (layout previews rendered by `tools/preview_setup.py`, which also checks the previews
-for overlapping text). The setup draws all of its text in [Inter](tools/fonts/OFL-inter.txt) —
-regular, medium and semibold, embedded subset.*
+*The five steps, as the window draws them (previews rendered by `tools/preview_setup.py`, which
+measures every string with the font that draws it and reports anything that would run past its card).
+The setup sets its text in [Inter](tools/fonts/OFL-inter.txt) — regular, medium and semibold — and its
+wordmark and step numbers in [Orbitron](tools/fonts/OFL-orbitron.txt), the same face the overlay uses,
+all embedded as subsets.*
 
 **Self-update:** the setup checks this repository's releases when it opens and shows an **Update
 setup to vX.Y.Z** button when a newer build exists — it downloads it, swaps the exe after closing

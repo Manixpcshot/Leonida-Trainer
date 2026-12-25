@@ -3,6 +3,45 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.5.0] - 2026-12-25
+
+The setup is rebuilt from scratch. Same jobs, new window: an app bar, a sidebar of steps, one page
+per step, and a state behind every control.
+
+### Changed
+- **The whole launcher window.** It opens at 1180×760 with an app bar (wordmark, setup version, log,
+  GitHub), a sidebar listing the five steps with a state dot each (done / partly / current / to do)
+  and a readiness card counting the three checks, one page in the middle, and a footer with the
+  status line, the navigation buttons and a progress line across the window.
+- **Everything visible is drawn from one palette** (`look` in `installer/src/main.rs`): a pink-to-gold
+  gradient primary button, ghost and quiet buttons, status pills, tick and `!` marks, key caps and the
+  progress bar. Buttons carry a real disabled state instead of a greyed-out copy of the enabled one.
+- **Pages say more and ask less.** Step 1 reads the folder back (loader, launcher family, where
+  `mods\` goes), step 2 gives each prerequisite its own button and a "2 of 3 ready" count, step 3
+  shows what is on disk (version, size, path) next to the two ways to install, step 5 lists what was
+  read from the disk just now with a tick or a warning per line.
+- Toasts confirm what just happened; **F1** opens the log, which now has its own buttons for the log
+  file and the data folder. `Ctrl+1` … `Ctrl+5` jump between steps.
+
+### Added
+- **Auto-detect.** A bounded search (seven roots, three levels, a few hundred folders) of the places
+  a launcher is ever unpacked to, scored by loader + exe + launcher-shaped name. The setup also runs
+  it once when there is no remembered folder, so step 1 is usually already filled in.
+- **Drag & drop.** Dropping a folder on the window sets it, like `Browse…` would.
+- **Busy guard.** While a download, a prerequisite run or a self-update is in flight, every install
+  button is disabled, so a double click cannot start the same job twice.
+
+### Fixed
+- **The Visual C++ runtime used to be installed at startup.** Opening the window could download and
+  run the Microsoft redistributable before the first click, which is not something a setup should do
+  on its own. It is only *checked* now; installing it is a button on step 2.
+- **A missing loader was reported green.** Step 1 printed the "No ASI loader in this folder yet"
+  warning with the same dot the ready state used.
+- **The footer could not tell a failure from a status line** by matching words in the string. The dot
+  follows the real state now: idle, busy or failed.
+- Any step is reachable once a folder is known; before, the settings page could only be opened by
+  walking there.
+
 ## [1.4.1] - 2026-12-20
 
 The setup gets a composition pass and, more importantly, stops being able to fail without saying why.

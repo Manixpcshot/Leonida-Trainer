@@ -3853,7 +3853,7 @@ fn main() -> eframe::Result {
     });
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1180.0, 760.0])
-        .with_min_inner_size([960.0, 660.0])
+        .with_min_inner_size([900.0, 620.0])
         .with_title("Leonida Trainer setup")
         .with_resizable(true);
     if let Some(icon) = icon {

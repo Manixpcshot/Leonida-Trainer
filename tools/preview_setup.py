@@ -390,20 +390,6 @@ def toast(c: Canvas, text: str, sub: str, color=OK):
            where=sub)
 
 
-def flow_strip(c: Canvas, y: float, active: int):
-    """The five steps as one quiet strip: where this run is, and what is left."""
-    w = (CONTENT_W - 4 * 8) / 5
-    for index, (number, title, _) in enumerate(NAV):
-        x = CONTENT_X + index * (w + 8)
-        done = index < active
-        color = MINT if done else (HOT if index == active else DIM)
-        fill = mix(CARD, color, 0.16 if index == active else 0.07)
-        c.rect((x, y, x + w, y + 44), fill, 11, mix(LINE, color, 0.35 if index == active else 0.12), 1.0)
-        c.text(x + 12, y + 22, number, DISPLAY, 10.5, color, anchor="lm")
-        c.text(x + 38, y + 22, title, MEDIUM if index == active else REGULAR, 12.0,
-               TEXT if index == active else BODY, anchor="lm", max_width=w - 48, where=title)
-
-
 # ---------------------------------------------------------------- page 1: game folder
 
 

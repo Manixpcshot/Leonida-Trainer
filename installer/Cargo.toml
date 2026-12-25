@@ -1,6 +1,6 @@
 [package]
 name = "leonida-trainer-setup"
-version = "1.4.1"
+version = "1.5.0"
 edition = "2021"
 description = "Leonida Trainer setup: pick your Vodka launcher folder, then install the trainer offline or download the latest release"
 license = "GPL-3.0-or-later"
