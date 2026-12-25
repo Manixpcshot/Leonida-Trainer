@@ -84,49 +84,56 @@ Two ways in, both from [Releases](https://github.com/Manixpcshot/Leonida-Trainer
 
 ### Setup app (recommended)
 
-1. Run `LeonidaTrainer-Setup-v<version>.exe`. It opens on **Game folder**, and it usually already
-   knows the answer: the folder you picked last time is remembered, and otherwise the setup looks in
-   the places a launcher is unpacked to and fills the field in. `Browse…` picks one by hand, a folder
-   dropped on the window counts too, and **Auto-detect** runs the search again.
-2. **01 · Game folder** — the page reads the folder back: the `.asi` loader it found, the launcher
-   family it recognised (Vodka, Vise, MiniXS, Larp, standalone ASI) and where `mods\` will go.
-3. **02 · Checks** — ASI loader, Visual C++ runtime and ViceHook, each with its own **Install**
-   button and the count "2 of 3 ready". **Install the 2 missing** does the whole list in one run.
-   Nothing here is installed behind your back: the runtime is *checked* when the window opens and
-   installed only when you press the button. Skip the page if you only want the trainer.
-4. **03 · Trainer** — *Install offline build* writes the trainer baked into the exe (no internet, any
+1. Run `LeonidaTrainer-Setup-v<version>.exe`. It opens on **Play**, and the sections down the left
+   are the whole program: **Play · Setup · Runtimes · Trainer · Mods · Console**. The folder you
+   picked last time is remembered; otherwise the setup looks in the places a launcher is unpacked to
+   and fills the field in by itself.
+2. **Setup** — the page reads the folder back: the launcher family it recognised (Vodka, Vise,
+   MiniXS, Larp, standalone ASI), the `.asi` loader it found and where `mods\` will go. `Browse…`
+   picks a folder by hand, a folder dropped on the window counts too, and **Auto-detect** runs the
+   search again.
+3. **Runtimes** — ASI loader, Visual C++ runtime and ViceHook, each with its own **Install** button
+   and the count "2 of 3 ready". **Install the 2 missing** does the whole list in one run. Nothing
+   here is installed behind your back: the runtime is *checked* when the window opens and installed
+   only when you press the button. Skip the section if you only want the trainer.
+4. **Trainer** — *Install offline build* writes the trainer baked into the exe (no internet, any
    launcher version), *From GitHub* fetches the newest release zip. An existing copy is backed up to
    `.asi.bak` first, and the page shows the version, size and path that are on disk now.
-5. **04 · Mods** — install any of the mods below with one click, or skip the page.
-6. **05 · Finish** — a check read from the disk just now (trainer, loader, runtime, ViceHook, mods),
-   what to press in game, and shortcuts to every folder involved.
-7. Start the game through Vodka and press `F7`.
+5. **Mods** — install any of the mods below with one click, or skip the section.
+6. **Console** — every action the window took, in order, with the same lines in `setup.log`.
+7. **Play** — the install read from the disk just now (trainer, loader, runtime, ViceHook), what to
+   press in game, and **Play**, which starts the launcher exe it finds in the folder. The bottom bar
+   shows where the install stands and carries the one action the page is about; the strip above it
+   sums the whole install up (version, folder, runtimes, trainer).
+8. Start the game and press `F7`.
 
-The sidebar shows where each step stands — done, partly done, current — and any step can be opened
-once a folder is known, so nothing has to be visited in order. `Ctrl+1` … `Ctrl+5` jump between the
-pages, `F1` opens the log, and every button that starts a download disables itself (and its
-neighbours) until that job is finished, so a double click cannot start the same install twice.
+The panel on the left marks every section: a green dot for done, amber for partly there, an orange
+count for what is still missing. Any section can be opened once a folder is known, so nothing has to
+be visited in order. `Ctrl+1` … `Ctrl+5` jump between the wizard pages, `F1` opens the console, and
+every button that starts a download disables itself (and its neighbours) until that job is finished,
+so a double click cannot start the same install twice.
 
 <p align="center">
-  <img src="docs/images/setup-1-folder.png" alt="Step 1: the game folder" width="49%">
-  <img src="docs/images/setup-2-checks.png" alt="Step 2: prerequisites" width="49%">
+  <img src="docs/images/setup-1-play.png" alt="Play: the install read from the disk, with Play on the bottom bar" width="49%">
+  <img src="docs/images/setup-2-setup.png" alt="Setup: the game folder, with the notice a launcher shows first" width="49%">
 </p>
 <p align="center">
-  <img src="docs/images/setup-3-trainer.png" alt="Step 3: offline or online trainer install" width="49%">
-  <img src="docs/images/setup-4-mods.png" alt="Step 4: community mods" width="49%">
+  <img src="docs/images/setup-3-runtimes.png" alt="Runtimes: ASI loader, Visual C++ runtime and ViceHook, one row each" width="49%">
+  <img src="docs/images/setup-4-trainer.png" alt="Trainer: offline build or the newest release" width="49%">
 </p>
 <p align="center">
-  <img src="docs/images/setup-5-done.png" alt="Step 5: what to do in game" width="70%">
+  <img src="docs/images/setup-5-mods.png" alt="Mods: one row per mod, straight from its author's release" width="49%">
+  <img src="docs/images/setup-6-console.png" alt="Console: every action, in order" width="49%">
 </p>
 
-*The five steps, as the window draws them (previews rendered by `tools/preview_setup.py`, which
+*The six sections, as the window draws them (previews rendered by `tools/preview_setup.py`, which
 measures every string with the font that draws it and reports anything that would run past its card).
 The setup sets its text in [Inter](tools/fonts/OFL-inter.txt) — regular, medium and semibold — and its
-wordmark and step numbers in [Orbitron](tools/fonts/OFL-orbitron.txt), the same face the overlay uses,
-all embedded as subsets.*
+wordmark in [Orbitron](tools/fonts/OFL-orbitron.txt), the same face the overlay uses, all embedded as
+subsets.*
 
-**Self-update:** the setup checks this repository's releases when it opens and shows an **Update
-setup to vX.Y.Z** button when a newer build exists — it downloads it, swaps the exe after closing
+**Self-update:** the setup checks this repository's releases when it opens and shows an **Update**
+button in the version card (bottom-left) when a newer build exists — it downloads it, swaps the exe after closing
 and restarts itself.
 
 ### Community mods
