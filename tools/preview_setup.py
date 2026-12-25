@@ -315,7 +315,7 @@ ICON = {"play": "play", "setup": "folder", "runtimes": "shield", "trainer": "dow
 
 
 def sidebar(c: Canvas, active: str, states: dict[str, str], badges: dict[str, int],
-            version="1.5.2", update=None, logo: Image.Image | None = None):
+            version="1.6.0", update=None, logo: Image.Image | None = None):
     c.rect((0, 0, SIDE, H), PANEL)
     c.line((SIDE, 0), (SIDE, H), LINE)
 
@@ -457,7 +457,8 @@ def page_head(c: Canvas, eyebrow: str, title: str, sub: str, accent=ORANGE, acti
     return y + 38 + 26  # first card top
 
 
-def notice(c: Canvas, y: float, text: str, action: str | None = None, color=HOT) -> float:
+def notice(c: Canvas, y: float, text: str, action: str | None = None, color=HOT,
+           closable: bool = True) -> float:
     """The banner a launcher puts at the top of a page when something is missing."""
     h = 54.0
     c.rect((CX, y, CX + CW, y + h), mix(CARD, color, 0.10), 10, mix(LINE, color, 0.5), 1.0)
@@ -468,10 +469,19 @@ def notice(c: Canvas, y: float, text: str, action: str | None = None, color=HOT)
     width = CW - (250 if action else 90)
     c.text(CX + 50, cy, text, REGULAR, 12.5, mix(TEXT, color, 0.18), anchor="lm", max_width=width,
            where=text)
+    # the close mark sits at the very edge; the action moves in beside it
+    right = CX + CW - 14
+    if closable:
+        arm = 5.0
+        x = right - 13
+        c.draw.line(((x - arm) * SS, (cy - arm) * SS, (x + arm) * SS, (cy + arm) * SS),
+                    fill=col(DIM), width=max(1, int(1.6 * SS)))
+        c.draw.line(((x - arm) * SS, (cy + arm) * SS, (x + arm) * SS, (cy - arm) * SS),
+                    fill=col(DIM), width=max(1, int(1.6 * SS)))
+        right -= 30
     if action:
         w = c.measure(action, SEMIBOLD, 12.0) + 28
-        c.button((CX + CW - 14 - w, cy - 15, CX + CW - 14, cy + 15), action, "ghost", size=12.0)
-    c.text(CX + CW - (14 if not action else 0) - 6, cy, "", REGULAR, 11.0, DIM, anchor="rm")
+        c.button((right - w, cy - 15, right, cy + 15), action, "ghost", size=12.0)
     return y + h + GAP
 
 
@@ -544,11 +554,11 @@ def scene_play(c: Canvas, logo, art):
     c.line((mx - 12, my + 1), (mx - 2, my + 11), GREEN, 4.0)
     c.line((mx - 2, my + 11), (mx + 14, my - 11), GREEN, 4.0)
 
-    c.text(CX + 118, y + 36, "LeonidaTrainer.asi v1.5.1", SEMIBOLD, 18.0, TEXT, anchor="lm")
+    c.text(CX + 118, y + 36, "LeonidaTrainer.asi v1.6.0", SEMIBOLD, 18.0, TEXT, anchor="lm")
     c.text(CX + 118, y + 58, "412 KB · installed just now", REGULAR, 11.5, DIM, anchor="lm")
 
     checks = [
-        ("Trainer", "v1.5.1", True),
+        ("Trainer", "v1.6.0", True),
         ("ASI loader", "dinput8.dll", True),
         ("Visual C++ runtime", "missing", False),
         ("ViceHook", "optional", False),
@@ -600,7 +610,7 @@ def scene_play(c: Canvas, logo, art):
     news_h = 82.0
     c.card((CX, y, CX + CW, y + news_h))
     c.caps(CX + 20, y + 14, "WHAT IS NEW", DIM)
-    c.chip(CX + CW - 20 - 74, y + 11, "v1.5.2", GREEN, height=20.0, size=10.0, dot=True)
+    c.chip(CX + CW - 20 - 74, y + 11, "v1.6.0", GREEN, height=20.0, size=10.0, dot=True)
     c.text(CX + 20, y + 42, "A launcher shell: one panel of sections, the main action on the bottom bar.",
            REGULAR, 12.0, BODY, anchor="lm", max_width=CW - 120, where="news 1")
     c.text(CX + 20, y + 64, "Play, Setup, Runtimes, Trainer, Mods and Console — and a Play button that "
@@ -615,8 +625,8 @@ def scene_play(c: Canvas, logo, art):
         c.button((x, y, x + w, y + 32), label, "quiet", size=11.5)
         x += w + 8
 
-    status_strip(c, [("v1.5.2 setup", GREEN), ("folder set", GREEN), ("2 of 3 runtimes", WARN),
-                     ("trainer v1.5.1", GREEN)])
+    status_strip(c, [("v1.6.0 setup", GREEN), ("folder set", GREEN), ("2 of 3 runtimes", WARN),
+                     ("trainer v1.6.0", GREEN)])
     bottom_bar(c, "Everything is installed. Close this window and start the game.", ORANGE, "Play",
                True, back="Back", link="Setup log")
 
@@ -633,17 +643,18 @@ def scene_setup(c: Canvas, logo):
     y = page_head(c, "SETUP", "Where is your game?",
                   "Point the setup at your launcher folder — the one with the game exe and its ASI "
                   "loader. Nothing else on this PC is touched.")
-    y = notice(c, y, "Select the folder containing the game exe.", "Choose folder")
+    y = notice(c, y, "Select the folder containing the game exe.", "Choose folder", closable=True)
 
     # the path field, in a panel of its own
     field_h = 88.0
     c.card((CX, y, CX + CW, y + field_h))
     c.caps(CX + 20, y + 16, "GAME FOLDER", DIM)
-    field = (CX + 20, y + 32, CX + CW - 20 - 116, y + 68)
+    field = (CX + 20, y + 32, CX + CW - 20 - 96 - 66 - 18, y + 68)
     c.rect(field, INK, 9, LINE, 1.0)
     c.text(field[0] + 12, (field[1] + field[3]) / 2, "C:\\Vodka\\launchers\\…", REGULAR,
            SIZES["body"], DIM, anchor="lm")
-    c.button((CX + CW - 20 - 106, y + 32, CX + CW - 20, y + 68), "Browse…", "ghost")
+    c.button((CX + CW - 20 - 66 - 96 - 8, y + 32, CX + CW - 20 - 66 - 8, y + 68), "Browse…", "ghost")
+    c.button((CX + CW - 20 - 66, y + 32, CX + CW - 20, y + 68), "Copy", "quiet", enabled=False)
     c.text(CX + 20, y + 78, "…or drop the folder anywhere on this window.", REGULAR, 11.0,
            mix(DIM, GREEN, 0.5), anchor="lm")
     y += field_h + GAP
@@ -676,9 +687,9 @@ def scene_setup(c: Canvas, logo):
         ry += 21
     guard(y + where_h, "where to look")
 
-    status_strip(c, [("v1.5.2 setup", GREEN), ("no folder", DIM), ("0 of 3 runtimes", DIM),
+    status_strip(c, [("v1.6.0 setup", GREEN), ("no folder", DIM), ("0 of 3 runtimes", DIM),
                      ("trainer not installed", DIM)])
-    bottom_bar(c, "Ready. Pick your launcher folder to begin.", ORANGE, "Continue", False, back=None,
+    bottom_bar(c, "Ready — choose your launcher folder under Setup.", ORANGE, "Continue", False, back=None,
                link=None)
 
 
@@ -722,7 +733,7 @@ def scene_runtimes(c: Canvas, logo):
            "no new release needed.", REGULAR, 11.0, DIM, anchor="lm", max_width=CW - 40,
            where="launcher support note")
 
-    status_strip(c, [("v1.5.2 setup", GREEN), ("folder set", GREEN), ("1 of 3 runtimes", WARN),
+    status_strip(c, [("v1.6.0 setup", GREEN), ("folder set", GREEN), ("1 of 3 runtimes", WARN),
                      ("trainer not installed", DIM)])
     bottom_bar(c, "1 of 3 ready · ViceHook is optional", ORANGE, "Continue", True, back="Back",
                link="Setup log")
@@ -745,9 +756,9 @@ def scene_trainer(c: Canvas, logo):
     w = (CW - gap) / 2
     card_h = 194.0
     specs = [
-        ("BUNDLED · NO INTERNET", GREEN, "Offline build", "trainer v1.5.1 · inside this setup",
+        ("BUNDLED · NO INTERNET", GREEN, "Offline build", "trainer v1.6.0 · inside this setup",
          "No download. The same build this setup was tested with.", "Install offline build", True),
-        ("NEWEST · FROM GITHUB", SUN, "From GitHub", "v1.5.1 · 1.9 MB",
+        ("NEWEST · FROM GITHUB", SUN, "From GitHub", "v1.6.0 · 1.9 MB",
          "Asks the release list and unpacks the .asi for you.", "Download & install", False),
     ]
     for index, (eyebrow, color, title, meta, blurb, button, primary) in enumerate(specs):
@@ -784,9 +795,9 @@ def scene_trainer(c: Canvas, logo):
         c.text(CX + 20 + offset, yy, "· " + note, REGULAR, 11.0, DIM, anchor="lm",
                max_width=CW - 60 - offset, where=note)
 
-    toast(c, "Offline build installed", "LeonidaTrainer.asi v1.5.1 · 412 KB", GREEN)
-    status_strip(c, [("v1.5.2 setup", GREEN), ("folder set", GREEN), ("2 of 3 runtimes", WARN),
-                     ("trainer v1.5.1", GREEN)])
+    toast(c, "Offline build installed", "LeonidaTrainer.asi v1.6.0 · 412 KB", GREEN)
+    status_strip(c, [("v1.6.0 setup", GREEN), ("folder set", GREEN), ("2 of 3 runtimes", WARN),
+                     ("trainer v1.6.0", GREEN)])
     bottom_bar(c, "Bundled build is the safest choice — no internet needed.", ORANGE, "Continue", True,
                back="Back", link="Setup log")
 
@@ -801,43 +812,66 @@ def scene_mods(c: Canvas, logo, art):
              "console": "todo"},
             {"runtimes": 2}, logo=logo)
     y = page_head(c, "MODS", "Community mods",
-                  "Optional. Each one comes from its author's own GitHub release, into the launcher's "
-                  "mods folder. Nothing is bundled here.", accent=VIOLET,
+                  "Optional. Each one comes from its author's own GitHub release and lands wherever its "
+                  "author says. Nothing is bundled here.", accent=VIOLET,
                   action=("Refresh", "ghost"))
 
+    c.chip(CX, y, "2 of 8 installed", GREEN, dot=True)
+    c.text(CX + CW, y + 11, "mods folder: C:\\Vodka\\launchers\\GTAV\\mods", REGULAR, 10.5, DIM,
+           anchor="rm", max_width=CW - 200, where="mods-folder")
+    y += 30
+    c.text(CX, y, "Next to the game exe, into mods\\ or into scripts\\ — wherever each author says.",
+           REGULAR, 10.5, DIM, anchor="la", max_width=CW, where="mods-modes")
+    y += 20
+
     mods = [
-        ("GrandTheftMenu", "APOTHEKKER", "Menu with vehicles, weapons, money and missions.",
+        ("GrandTheftMenu", (88, 150, 255), "APOTHEKKER",
+         "Menu with vehicles, weapons, money and missions for the Xbox 1.0.2.1 build.",
          "ready · F5 opens it", GREEN),
-        ("Leonida Map Tracker", "Dimouch-Mod", "Collectible markers on the map with routes.",
+        ("Leonida Map Tracker", (96, 208, 184), "Dimouch-Mod",
+         "Collectible markers on the map, auto-ticking, with routes to the nearest one.",
          "needs ViceHook", WARN),
-        ("Real Car Logos", "robin00795", "Real badges and real vehicle names in 13 languages.",
-         "ready · runs its own installer", GREEN),
-        ("Persistent Bodyguard", "affifuddin-hazam", "Up to 7 bodyguards that stay hired.",
+        ("Menyoo", (236, 116, 214), "MAFINS",
+         "The veteran trainer: spawner, vehicles, peds, world, teleports.",
+         "needs ScriptHookV", WARN),
+        ("Persistent Bodyguard", (226, 176, 74), "affifuddin-hazam",
+         "Up to 7 bodyguards that follow you and stay hired after a reload.",
          "needs ViceHook", WARN),
+        ("Real Car Logos", (176, 140, 255), "robin00795",
+         "Real badges on cars plus real vehicle names in 13 languages.",
+         "ready · own installer", GREEN),
+        ("Simple GangWar", (255, 138, 76), "David-Lor",
+         "Point at two spawns and two teams fight it out where you stand.",
+         "installed · 2.4.1 · 12 KB", GREEN),
+        ("Packfile Limit Adjuster", (128, 196, 255), "Chiheb-Bacha",
+         "Raises the packfile limits, so added vehicles and maps stop getting dropped.",
+         "ready", GREEN),
+        ("No Boundary Limits", (255, 208, 110), "Chiheb-Bacha",
+         "Takes the invisible wall off the map edge.", "ready", GREEN),
     ]
-    for name, author, blurb, state, color in mods:
-        h = 74.0
-        c.card((CX, y, CX + CW, y + h))
-        c.tile((CX + 16, y + 15, CX + 60, y + 59), "art", color, art.get(name))
-        c.text(CX + 74, y + 24, name, MEDIUM, 13.0, TEXT, anchor="lm", max_width=CW - 380, where=name)
-        author_w = c.measure(name, MEDIUM, 13.0) + 10
-        c.text(CX + 74 + author_w, y + 24, f"by {author}", REGULAR, 11.0, DIM, anchor="lm")
-        c.text(CX + 74, y + 43, blurb, REGULAR, 11.5, BODY, anchor="lm", max_width=CW - 380,
-               where=blurb)
-        c.text(CX + 74, y + 60, state, REGULAR, 10.5, color, anchor="lm", max_width=CW - 380,
-               where=state)
-        c.button((CX + CW - 20 - 96, y + 21, CX + CW - 20, y + 53), "Install", "ghost", size=12.0)
-        y += h + 8
-
-    y += 4
-    banner_h = 52.0
+    banner_h = 46.0
     c.rect((CX, y, CX + CW, y + banner_h), mix(CARD, ORANGE, 0.08), 10, mix(LINE, ORANGE, 0.45), 1.0)
-    c.text(CX + 18, y + banner_h / 2, "Two mods need ViceHook 0.10+ in the mods folder.", REGULAR,
+    c.text(CX + 18, y + banner_h / 2, "Two mods need ScriptHookV before they can run.", REGULAR,
            12.0, mix(TEXT, ORANGE, 0.25), anchor="lm")
-    c.button((CX + CW - 18 - 128, y + 11, CX + CW - 18, y + 41), "Install ViceHook", "ghost", size=12.0)
+    c.button((CX + CW - 18 - 128, y + 8, CX + CW - 18, y + 38), "Get ScriptHookV", "ghost", size=12.0)
+    y += banner_h + 10
 
-    status_strip(c, [("v1.5.2 setup", GREEN), ("folder set", GREEN), ("2 of 3 runtimes", WARN),
-                     ("trainer v1.5.1", GREEN)])
+    h = 52.0
+    for name, color, author, blurb, state, state_color in mods:
+        c.card((CX, y, CX + CW, y + h))
+        c.tile((CX + 12, y + 8, CX + 48, y + 44), "art", color, art.get(name))
+        c.text(CX + 60, y + 18, name, MEDIUM, 12.5, TEXT, anchor="lm", max_width=CW - 380,
+               where=name)
+        c.text(CX + 60, y + 35, f"by {author} · {blurb}", REGULAR, 10.5, BODY, anchor="lm",
+               max_width=CW - 380, where=blurb)
+        chip_w = c.measure(state, MEDIUM, SIZES["tiny"]) + 30
+        btn_x = CX + CW - 14
+        c.button((btn_x - 88, y + 11, btn_x, y + 41), "Install", "ghost", size=12.0)
+        c.chip(btn_x - 88 - 10 - chip_w, y + 15, state, state_color)
+        y += h + 3
+
+    status_strip(c, [("v1.6.0 setup", GREEN), ("folder set", GREEN), ("2 of 3 runtimes", WARN),
+                     ("trainer v1.6.0", GREEN)])
     bottom_bar(c, "Optional page — the trainer works without any of these.", ORANGE, "Continue", True,
                back="Back", link="Setup log")
 
@@ -856,15 +890,15 @@ def scene_console(c: Canvas, logo):
                   "next to the trainer's settings.", accent=SUN)
 
     lines = [
-        ("ok", "setup v1.5.2 started"),
+        ("ok", "setup v1.6.0 started"),
         ("dim", "window opened · 1180 × 760"),
         ("ok", "found launcher folder C:\\Vodka\\launchers\\Vodka"),
         ("dim", "family: Vodka · loader: dinput8.dll · 1 exe"),
         ("ok", "ASI loader already present, left alone"),
         ("warn", "Visual C++ runtime missing (vcruntime140.dll not found)"),
         ("dim", "asked the release list for Leonida-Trainer"),
-        ("ok", "newest release v1.5.1 · 1.9 MB"),
-        ("ok", "installed LeonidaTrainer.asi v1.5.1 · 412 KB"),
+        ("ok", "newest release v1.6.0 · 1.9 MB"),
+        ("ok", "installed LeonidaTrainer.asi v1.6.0 · 412 KB"),
         ("dim", "wrote LeonidaTrainer-version.txt"),
         ("ok", "checked 4 community mods"),
         ("dim", "GrandTheftMenu v2.4 · installed"),
@@ -890,8 +924,8 @@ def scene_console(c: Canvas, logo):
         c.button((x - w, y + 9, x, y + 35), label, "quiet", size=11.5)
         x -= w + 8
 
-    status_strip(c, [("v1.5.2 setup", GREEN), ("folder set", GREEN), ("2 of 3 runtimes", WARN),
-                     ("trainer v1.5.1", GREEN)])
+    status_strip(c, [("v1.6.0 setup", GREEN), ("folder set", GREEN), ("2 of 3 runtimes", WARN),
+                     ("trainer v1.6.0", GREEN)])
     bottom_bar(c, "16 entries · the log is written to setup.log", ORANGE, "Continue", True, back="Back",
                link=None)
 
