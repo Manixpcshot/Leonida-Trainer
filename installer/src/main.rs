@@ -35,6 +35,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const REPO: &str = "Manixpcshot/Leonida-Trainer";
 const REPO_URL: &str = "https://github.com/Manixpcshot/Leonida-Trainer";
+const RELEASES_URL: &str = "https://github.com/Manixpcshot/Leonida-Trainer/releases";
 const TRAINER_PREFIX: &str = "LeonidaTrainer-v";
 const TRAINER_SUFFIX: &str = "-win64.zip";
 const SETUP_PREFIX: &str = "LeonidaTrainer-Setup-v";
@@ -309,7 +310,10 @@ enum Step {
 }
 
 impl Step {
-    const ALL: [Step; 5] = [Step::Folder, Step::Checks, Step::Trainer, Step::Mods, Step::Finish];
+    /// The order the sections sit in the panel: Play first, the way a launcher opens, then the wizard
+    /// left to right. `FLOW` is the order Continue walks.
+    const ORDER: [Step; 5] = [Step::Finish, Step::Folder, Step::Checks, Step::Trainer, Step::Mods];
+    const FLOW: [Step; 5] = [Step::Folder, Step::Checks, Step::Trainer, Step::Mods, Step::Finish];
 
     fn index(self) -> usize {
         match self {
@@ -333,42 +337,74 @@ impl Step {
 
     fn label(self) -> &'static str {
         match self {
-            Step::Folder => "Game folder",
-            Step::Checks => "Checks",
+            Step::Folder => "Setup",
+            Step::Checks => "Runtimes",
             Step::Trainer => "Trainer",
             Step::Mods => "Mods",
-            Step::Finish => "Finish",
+            Step::Finish => "Play",
         }
     }
 
     fn note(self) -> &'static str {
         match self {
-            Step::Folder => "where the game lives",
+            Step::Folder => "the game folder",
             Step::Checks => "loaders and runtime",
             Step::Trainer => "install or update",
             Step::Mods => "optional extras",
-            Step::Finish => "what to press",
+            Step::Finish => "state of the install",
         }
     }
 
-    /// The colour this step is drawn in: the page tag, the sidebar dot and the finish card all agree.
+    /// The icon of the section: the same shape the page is about.
+    fn icon(self) -> Icon {
+        match self {
+            Step::Folder => Icon::Folder,
+            Step::Checks => Icon::Shield,
+            Step::Trainer => Icon::Download,
+            Step::Mods => Icon::Grid,
+            Step::Finish => Icon::Play,
+        }
+    }
+
+    /// The colour this page is drawn in: the eyebrow, the hero card and the section badge agree.
     fn accent(self) -> Color32 {
         match self {
-            Step::Folder => HOT,
+            Step::Folder => ORANGE,
             Step::Checks => SUN,
             Step::Trainer => MINT,
             Step::Mods => VIOLET,
-            Step::Finish => OK,
+            Step::Finish => GREEN_STEP,
         }
     }
 
-    fn number(self) -> &'static str {
+    /// The two lines a page opens with: what it is called and what it answers.
+    fn heading(self) -> (&'static str, &'static str) {
         match self {
-            Step::Folder => "01",
-            Step::Checks => "02",
-            Step::Trainer => "03",
-            Step::Mods => "04",
-            Step::Finish => "05",
+            Step::Folder => (
+                "Where is your game?",
+                "Point the setup at your launcher folder — the one with the game exe and its ASI \
+                 loader. Nothing else on this PC is touched.",
+            ),
+            Step::Checks => (
+                "What this PC needs",
+                "Three things, installed once. Whatever is already there is left alone — no \
+                 download, no change.",
+            ),
+            Step::Trainer => (
+                "Install the trainer",
+                "One file goes into the folder you picked. Take the build baked into this setup, or \
+                 the newest release from GitHub.",
+            ),
+            Step::Mods => (
+                "Community mods",
+                "Optional. Each one comes from its author's own GitHub release, into the launcher's \
+                 mods folder. Nothing is bundled here.",
+            ),
+            Step::Finish => (
+                "Ready to play",
+                "Read from the disk just now — not remembered from an earlier page. Start the game \
+                 through your launcher and press F7.",
+            ),
         }
     }
 }
@@ -997,31 +1033,40 @@ fn scan_for_launcher(
 // The palette is one flat list, so the whole launcher can be re-skinned in one place. Names are the
 // job the colour does, not the colour it is: the sidebar, the cards and the footer all pull from
 // here and nothing below picks a colour of its own.
-const INK: Color32 = Color32::from_rgb(8, 10, 17);
-const INK_TOP: Color32 = Color32::from_rgb(13, 17, 27);
-const PANEL: Color32 = Color32::from_rgb(16, 19, 29);
-const CARD: Color32 = Color32::from_rgb(22, 26, 38);
-const CARD_HI: Color32 = Color32::from_rgb(30, 35, 50);
-const LINE: Color32 = Color32::from_rgb(40, 46, 64);
-const TEXT: Color32 = Color32::from_rgb(242, 245, 250);
-const BODY: Color32 = Color32::from_rgb(167, 176, 198);
-const DIM: Color32 = Color32::from_rgb(116, 124, 148);
+const INK: Color32 = Color32::from_rgb(9, 9, 10);
+const INK_TOP: Color32 = Color32::from_rgb(13, 13, 14);
+const PANEL: Color32 = Color32::from_rgb(14, 14, 15);
+const CARD: Color32 = Color32::from_rgb(21, 21, 23);
+const CARD_HI: Color32 = Color32::from_rgb(31, 31, 35);
+const LINE: Color32 = Color32::from_rgb(39, 39, 44);
+const TEXT: Color32 = Color32::from_rgb(245, 245, 246);
+const BODY: Color32 = Color32::from_rgb(168, 168, 175);
+const DIM: Color32 = Color32::from_rgb(117, 117, 123);
+/// The one accent the window leans on: the main action, the active section, the live link.
+const ORANGE: Color32 = Color32::from_rgb(255, 118, 38);
 const HOT: Color32 = Color32::from_rgb(255, 77, 126);
-const SUN: Color32 = Color32::from_rgb(255, 181, 92);
-const MINT: Color32 = Color32::from_rgb(67, 227, 196);
-const VIOLET: Color32 = Color32::from_rgb(176, 140, 255);
+const SUN: Color32 = Color32::from_rgb(255, 168, 76);
+const MINT: Color32 = Color32::from_rgb(72, 210, 130);
+const VIOLET: Color32 = Color32::from_rgb(139, 110, 255);
+const BLUE: Color32 = Color32::from_rgb(56, 132, 255);
 const OK: Color32 = Color32::from_rgb(95, 214, 149);
-const WARN: Color32 = Color32::from_rgb(238, 186, 88);
-const ERR: Color32 = Color32::from_rgb(255, 110, 122);
+/// The green of the Play page: the same one the overlay uses for a ready state.
+const GREEN_STEP: Color32 = Color32::from_rgb(72, 210, 130);
+const WARN: Color32 = Color32::from_rgb(240, 178, 74);
+const ERR: Color32 = Color32::from_rgb(235, 90, 95);
 
-// Geometry shared by every band of the window, so the app bar, the sidebar, the page and the footer
-// line up on the same axis at every window size.
-const BAR_H: f32 = 64.0;
-const SIDE_W: f32 = 240.0;
-const FOOT_H: f32 = 72.0;
-const PAGE_PAD: f32 = 32.0;
-const CARD_R: f32 = 16.0;
+/// The ink a filled orange button writes in: dark, not white, so the ramp stays legible.
+const ON_ORANGE: Color32 = Color32::from_rgb(22, 13, 6);
+
+// Geometry of the shell: a section panel down the left, the page column beside it, a status strip
+// and the bottom bar under both.
+const SIDE_W: f32 = 236.0;
+const FOOT_H: f32 = 64.0;
+const STRIP_H: f32 = 30.0;
+const PAGE_PAD: f32 = 34.0;
+const CARD_R: f32 = 12.0;
 const GAP: f32 = 14.0;
+const ROW_H: f32 = 64.0;
 
 fn lerp_u8(a: u8, b: u8, t: f32) -> u8 {
     (a as f32 + (b as f32 - a as f32) * t.clamp(0.0, 1.0)).round() as u8
@@ -1058,89 +1103,45 @@ fn body(text: impl Into<String>, size: f32) -> RichText {
 fn paint_background(ctx: &egui::Context, time: f64) {
     let rect = ctx.screen_rect();
     let painter = ctx.layer_painter(egui::LayerId::background());
-    let bands = 48;
+    // Two lights and a flat base: a launcher is a dark room with one warm lamp in it, not a gradient.
+    let bands = 40;
     for band in 0..bands {
-        let t = band as f32 / bands as f32;
-        let next = (band + 1) as f32 / bands as f32;
-        let color = mix(INK_TOP, INK, t);
+        let t0 = band as f32 / bands as f32;
+        let t1 = (band + 1) as f32 / bands as f32;
         painter.rect_filled(
             egui::Rect::from_min_max(
-                egui::pos2(rect.left(), rect.top() + rect.height() * t),
-                egui::pos2(rect.right(), rect.top() + rect.height() * next + 1.0),
+                egui::pos2(rect.left(), rect.top() + rect.height() * t0),
+                egui::pos2(rect.right(), rect.top() + rect.height() * t1 + 1.0),
             ),
             0.0,
-            color,
+            mix(INK_TOP, INK, t0),
         );
     }
-    // A slow breath on the pink light: 8% over eleven seconds, so the window feels alive without
-    // anything actually moving.
-    let breath = 0.92 + 0.08 * (time * 0.57).sin() as f32;
-    let glow = |center: Pos2, radius: f32, color: Color32, peak: f32| {
+    let breathe = ((time * 0.35).sin() as f32 * 0.5 + 0.5) * 4.0;
+    for (center, radius, color, peak) in [
+        (
+            egui::pos2(rect.left() + SIDE_W + (rect.width() - SIDE_W) * 0.62, rect.top() - 150.0),
+            560.0,
+            ORANGE,
+            13.0 + breathe,
+        ),
+        (
+            egui::pos2(rect.left() + 40.0, rect.bottom() + 80.0),
+            320.0,
+            HOT,
+            7.0,
+        ),
+    ] {
         let rings = 22;
-        for ring in (1..=rings).rev() {
-            let t = ring as f32 / rings as f32;
-            let alpha = (peak * (1.0 - t) * (1.0 - t)) as u8;
+        for index in (1..=rings).rev() {
+            let t = index as f32 / rings as f32;
+            let alpha = (peak * (1.0 - t).powi(2)) as u8;
             if alpha == 0 {
                 continue;
             }
-            painter.circle_filled(
-                center,
-                radius * t,
-                Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha),
-            );
+            painter.circle_filled(center, radius * t, color.gamma_multiply(alpha as f32 / 255.0));
         }
-    };
-    glow(
-        egui::pos2(rect.left() + rect.width() * 0.30, rect.top() - 120.0),
-        rect.width() * 0.44,
-        HOT,
-        24.0 * breath,
-    );
-    glow(
-        egui::pos2(rect.right() - 8.0, rect.bottom() * 0.96),
-        rect.width() * 0.30,
-        MINT,
-        16.0,
-    );
-    glow(
-        egui::pos2(rect.left() + rect.width() * 0.64, rect.bottom() + 20.0),
-        rect.width() * 0.26,
-        SUN,
-        12.0,
-    );
-
-    // The horizon from the overlay's own artwork: a faint grid that recedes under the page and fades
-    // out before it reaches the cards. It is decoration only — every panel above it stays opaque.
-    let horizon = rect.top() + rect.height() * 0.66;
-    let vanish = egui::pos2(
-        rect.center().x + (time * 0.05).sin() as f32 * 14.0,
-        horizon,
-    );
-    let grid = |alpha: u8| Color32::from_rgba_unmultiplied(255, 118, 168, alpha);
-    for ray in 0..20 {
-        let t = (ray as f32 / 19.0 - 0.5) * 2.0;
-        painter.line_segment(
-            [
-                vanish,
-                egui::pos2(rect.center().x + t * rect.width() * 0.9, rect.bottom()),
-            ],
-            Stroke::new(1.0_f32, grid(20)),
-        );
     }
-    let rungs = 9;
-    for rung in 1..=rungs {
-        let p = rung as f32 / rungs as f32;
-        let y = horizon + (rect.bottom() - horizon) * p * p;
-        let alpha = (24.0 * (1.0 - p) + 7.0) as u8;
-        painter.line_segment(
-            [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
-            Stroke::new(1.0_f32, grid(alpha)),
-        );
-    }
-    painter.line_segment(
-        [egui::pos2(rect.left(), horizon), egui::pos2(rect.right(), horizon)],
-        Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(255, 96, 136, 44)),
-    );
 }
 
 fn fonts(ctx: &egui::Context) {
@@ -1260,17 +1261,15 @@ fn button(
     min_width: f32,
     height: f32,
 ) -> egui::Response {
-    let font = FontId::new(13.0, FontFamily::Name("medium".into()));
-    let width = (text_width(ui, label, font.clone()) + 30.0).max(min_width);
+    let font = FontId::new(13.0, FontFamily::Name("semibold".into()));
+    let width = (text_width(ui, label, font) + 30.0).max(min_width).max(26.0);
     let sense = if enabled {
         egui::Sense::click()
     } else {
         egui::Sense::hover()
     };
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), sense);
-    let radius = (height * 0.28).min(11.0);
     let hovered = enabled && response.hovered();
-    let pressed = enabled && response.is_pointer_button_down_on();
     // A 90 ms fade instead of a hard swap: the pointer moving across a row of buttons no longer makes
     // them blink. The id follows the position, so two buttons with the same label keep their own fade.
     let fade = ui.ctx().animate_bool_with_time(
@@ -1278,65 +1277,84 @@ fn button(
         hovered,
         0.09,
     );
-    let painter = ui.painter().clone();
-
-    match kind {
-        Btn::Primary if enabled => {
-            // 24 bands of a pink-to-gold ramp: smooth enough at this size, and it costs no shader.
-            let bands = 24;
-            for band in 0..bands {
-                let t0 = band as f32 / bands as f32;
-                let t1 = (band + 1) as f32 / bands as f32;
-                painter.rect_filled(
-                    egui::Rect::from_min_max(
-                        egui::pos2(rect.left() + rect.width() * t0, rect.top()),
-                        egui::pos2(rect.left() + rect.width() * t1 + 1.0, rect.bottom()),
-                    ),
-                    radius,
-                    mix(HOT, SUN, t0 * 0.85),
-                );
-            }
-            if fade > 0.01 {
-                painter.rect_filled(rect, radius, Color32::from_white_alpha((22.0 * fade) as u8));
-            }
-            if pressed {
-                painter.rect_filled(rect, radius, Color32::from_black_alpha(45));
-            }
-            painter.line_segment(
-                [
-                    egui::pos2(rect.left() + radius, rect.top() + 1.0),
-                    egui::pos2(rect.right() - radius, rect.top() + 1.0),
-                ],
-                Stroke::new(1.0_f32, Color32::from_white_alpha(70)),
-            );
-            painter.text(rect.center(), Align2::CENTER_CENTER, label, font, Color32::WHITE);
-        }
-        _ => {
-            let (base, hover_fill, border, ink) = match (kind, enabled) {
-                (Btn::Ghost, true) => (CARD_HI, mix(CARD_HI, TEXT, 0.08), LINE, TEXT),
-                (Btn::Quiet, true) => (INK, mix(INK, TEXT, 0.07), LINE, BODY),
-                (Btn::Warn, true) => (
-                    mix(CARD, WARN, 0.22),
-                    mix(CARD, WARN, 0.32),
-                    mix(LINE, WARN, 0.55),
-                    mix(TEXT, WARN, 0.5),
-                ),
-                (_, false) => (CARD, CARD, LINE, DIM),
-                // Primary with enabled == false falls through here on purpose.
-                (Btn::Primary, true) => (CARD_HI, CARD_HI, LINE, TEXT),
-            };
-            let fill = mix(base, hover_fill, fade);
-            let fill = if pressed { mix(fill, Color32::BLACK, 0.2) } else { fill };
-            painter.rect_filled(rect, radius, fill);
-            painter.rect_stroke(rect, radius, Stroke::new(1.0_f32, border));
-            painter.text(rect.center(), Align2::CENTER_CENTER, label, font, ink);
-        }
+    paint_button(ui.painter(), rect, label, kind, enabled, fade);
+    if enabled && response.is_pointer_button_down_on() {
+        ui.painter()
+            .rect_filled(rect, (rect.height() * 0.28).min(9.0), Color32::from_black_alpha(34));
     }
-
     if hovered {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     response
+}
+
+/// Paints a button into a rect the caller owns. `button()` and the row actions share it, so a button
+/// inside a row, one in a footer and one in a notice cannot drift apart.
+fn paint_button(
+    painter: &egui::Painter,
+    rect: Rect,
+    label: &str,
+    kind: Btn,
+    enabled: bool,
+    hover: f32,
+) {
+    let radius = (rect.height() * 0.28).min(9.0);
+    let font = FontId::new(13.0, FontFamily::Name("semibold".into()));
+    match (kind, enabled) {
+        (Btn::Primary, true) => {
+            painter.rect_filled(rect, radius, mix(ORANGE, Color32::from_rgb(255, 150, 78), hover));
+            painter.text(rect.center(), Align2::CENTER_CENTER, label, font, ON_ORANGE);
+        }
+        (Btn::Quiet, true) => {
+            if hover > 0.01 {
+                painter.rect_filled(rect, radius, Color32::from_white_alpha((9.0 * hover) as u8));
+            }
+            painter.rect_stroke(rect, radius, Stroke::new(1.0_f32, LINE));
+            painter.text(rect.center(), Align2::CENTER_CENTER, label, font, BODY);
+        }
+        _ => {
+            let (base, hot, border, ink) = match (kind, enabled) {
+                (Btn::Ghost, true) => (CARD_HI, mix(CARD_HI, TEXT, 0.10), LINE, TEXT),
+                (Btn::Warn, true) => (
+                    mix(CARD, WARN, 0.22),
+                    mix(CARD, WARN, 0.34),
+                    mix(LINE, WARN, 0.55),
+                    mix(TEXT, WARN, 0.5),
+                ),
+                // Primary with enabled == false falls through here on purpose.
+                _ => (CARD, CARD, LINE, DIM),
+            };
+            painter.rect_filled(rect, radius, mix(base, hot, hover));
+            painter.rect_stroke(rect, radius, Stroke::new(1.0_f32, border));
+            painter.text(rect.center(), Align2::CENTER_CENTER, label, font, ink);
+        }
+    }
+}
+
+/// A button painted into a rect that another widget already owns: the action end of a row, the action
+/// in a notice. Returns true on the frame it is clicked.
+fn action_button(ui: &mut egui::Ui, rect: Rect, label: &str, enabled: bool) -> bool {
+    let sense = if enabled {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let response = ui.interact(
+        rect,
+        egui::Id::new(("row-btn", rect.left() as i32, rect.top() as i32)),
+        sense,
+    );
+    let hovered = enabled && response.hovered();
+    let fade = ui.ctx().animate_bool_with_time(
+        egui::Id::new(("btn-fade", label, rect.left() as i32, rect.top() as i32)),
+        hovered,
+        0.09,
+    );
+    paint_button(ui.painter(), rect, label, Btn::Ghost, enabled, fade);
+    if hovered {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    enabled && response.clicked()
 }
 
 /// A small status pill: a dot and a word, tinted with the state it reports.
@@ -1429,31 +1447,20 @@ fn card<R>(
     let width = ui.available_width();
     let margin = 20.0;
     let stroke = match accent {
-        Some(color) => mix(LINE, color, 0.55),
+        Some(color) => mix(LINE, color, 0.5),
         None => LINE,
     };
     let mut out = None;
-    let frame = egui::Frame::none()
+    egui::Frame::none()
         .fill(CARD)
         .stroke(Stroke::new(1.0_f32, stroke))
         .rounding(egui::Rounding::same(CARD_R))
-        .inner_margin(egui::Margin::same(margin));
-    let response = frame.show(ui, |ui| {
-        ui.set_width((width - margin * 2.0).max(80.0));
-        ui.set_min_height((min_height - margin * 2.0).max(0.0));
-        // The catch-light along the top edge: one pixel, only visible where the card meets the
-        // artwork behind it.
-        let top = ui.max_rect();
-        ui.painter().line_segment(
-            [
-                egui::pos2(top.left() + CARD_R, top.top() - margin + 1.0),
-                egui::pos2(top.right() - CARD_R, top.top() - margin + 1.0),
-            ],
-            Stroke::new(1.0_f32, mix(CARD, TEXT, 0.10)),
-        );
-        out = Some(add(ui));
-    });
-    let _ = response;
+        .inner_margin(egui::Margin::same(margin))
+        .show(ui, |ui| {
+            ui.set_width((width - margin * 2.0).max(80.0));
+            ui.set_min_height((min_height - margin * 2.0).max(0.0));
+            out = Some(add(ui));
+        });
     out.expect("card content")
 }
 
@@ -1533,6 +1540,327 @@ fn progress(ui: &mut egui::Ui, fraction: f32) {
     }
 }
 
+/// The tile at the head of a row: a number, a tick, a bang, a cross, or the mod's own artwork.
+#[derive(Clone, Copy)]
+enum Tile<'a> {
+    Num(&'a str),
+    Tick,
+    Bang,
+    Cross,
+    Art {
+        name: &'a str,
+        texture: Option<&'a TextureHandle>,
+    },
+}
+
+fn draw_tile(painter: &egui::Painter, rect: Rect, color: Color32, tile: Tile<'_>) {
+    match tile {
+        Tile::Art { name, texture } => paint_tile(painter, rect, name, color, texture),
+        Tile::Num(text) => {
+            painter.rect_filled(rect, 8.0, mix(CARD, color, 0.16));
+            painter.rect_stroke(rect, 8.0, Stroke::new(1.0_f32, mix(LINE, color, 0.45)));
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                text,
+                FontId::new(13.0, FontFamily::Name("semibold".into())),
+                color,
+            );
+        }
+        Tile::Tick | Tile::Bang | Tile::Cross => {
+            painter.rect_filled(rect, 8.0, mix(CARD, color, 0.16));
+            painter.rect_stroke(rect, 8.0, Stroke::new(1.0_f32, mix(LINE, color, 0.45)));
+            let center = rect.center();
+            let stroke = Stroke::new(2.0_f32, color);
+            match tile {
+                Tile::Tick => {
+                    painter.line_segment(
+                        [
+                            egui::pos2(center.x - 6.0, center.y),
+                            egui::pos2(center.x - 1.5, center.y + 5.0),
+                        ],
+                        stroke,
+                    );
+                    painter.line_segment(
+                        [
+                            egui::pos2(center.x - 1.5, center.y + 5.0),
+                            egui::pos2(center.x + 6.5, center.y - 5.5),
+                        ],
+                        stroke,
+                    );
+                }
+                Tile::Cross => {
+                    let arm = 5.0;
+                    painter.line_segment(
+                        [
+                            egui::pos2(center.x - arm, center.y - arm),
+                            egui::pos2(center.x + arm, center.y + arm),
+                        ],
+                        stroke,
+                    );
+                    painter.line_segment(
+                        [
+                            egui::pos2(center.x - arm, center.y + arm),
+                            egui::pos2(center.x + arm, center.y - arm),
+                        ],
+                        stroke,
+                    );
+                }
+                _ => {
+                    painter.text(
+                        center,
+                        Align2::CENTER_CENTER,
+                        "!",
+                        FontId::new(15.0, FontFamily::Name("semibold".into())),
+                        color,
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// What a row offers at its right edge. Everything here is reachable without nesting a second `Ui`
+/// inside a laid-out row: the action is painted into a rect and the click is read back.
+enum RowRight<'a> {
+    None,
+    Chip(&'a str),
+    Button { label: &'a str, enabled: bool },
+    /// A state chip and the action beside it: what a mod row needs.
+    ChipAnd {
+        chip: &'a str,
+        label: &'a str,
+        enabled: bool,
+    },
+}
+
+/// One row: a 32 px tile, a title, a note, and one thing to do about it. The unit the whole setup is
+/// built from — a section is a card of these, separated by hairlines.
+fn row(
+    ui: &mut egui::Ui,
+    color: Color32,
+    tile: Tile<'_>,
+    title: &str,
+    note: &str,
+    right: RowRight<'_>,
+) -> bool {
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, ROW_H), egui::Sense::hover());
+    let painter = ui.painter().clone();
+    draw_tile(
+        &painter,
+        Rect::from_min_size(egui::pos2(rect.left() + 2.0, rect.top() + 16.0), egui::vec2(32.0, 32.0)),
+        color,
+        tile,
+    );
+    painter.text(
+        egui::pos2(rect.left() + 50.0, rect.top() + 25.0),
+        Align2::LEFT_CENTER,
+        title,
+        FontId::new(13.5, FontFamily::Name("medium".into())),
+        TEXT,
+    );
+    painter.text(
+        egui::pos2(rect.left() + 50.0, rect.top() + 43.0),
+        Align2::LEFT_CENTER,
+        note,
+        FontId::new(11.5, FontFamily::Proportional),
+        DIM,
+    );
+    match right {
+        RowRight::None => false,
+        RowRight::Chip(text) => {
+            let font = FontId::new(11.5, FontFamily::Name("medium".into()));
+            let width = text_width(ui, text, font) + 30.0;
+            paint_chip(
+                &painter,
+                Rect::from_min_size(
+                    egui::pos2(rect.right() - width, rect.center().y - 11.0),
+                    egui::vec2(width, 22.0),
+                ),
+                text,
+                color,
+            );
+            false
+        }
+        RowRight::Button { label, enabled } => {
+            let font = FontId::new(12.0, FontFamily::Name("semibold".into()));
+            let width = (text_width(ui, label, font) + 30.0).max(96.0);
+            action_button(
+                ui,
+                Rect::from_min_size(
+                    egui::pos2(rect.right() - width, rect.center().y - 16.0),
+                    egui::vec2(width, 32.0),
+                ),
+                label,
+                enabled,
+            )
+        }
+        RowRight::ChipAnd {
+            chip,
+            label,
+            enabled,
+        } => {
+            let font = FontId::new(12.0, FontFamily::Name("semibold".into()));
+            let width = (text_width(ui, label, font) + 30.0).max(96.0);
+            let clicked = action_button(
+                ui,
+                Rect::from_min_size(
+                    egui::pos2(rect.right() - width, rect.center().y - 16.0),
+                    egui::vec2(width, 32.0),
+                ),
+                label,
+                enabled,
+            );
+            let chip_font = FontId::new(11.5, FontFamily::Name("medium".into()));
+            let chip_width = text_width(ui, chip, chip_font) + 30.0;
+            paint_chip(
+                &painter,
+                Rect::from_min_size(
+                    egui::pos2(
+                        rect.right() - width - 10.0 - chip_width,
+                        rect.center().y - 11.0,
+                    ),
+                    egui::vec2(chip_width, 22.0),
+                ),
+                chip,
+                color,
+            );
+            clicked
+        }
+    }
+}
+
+/// The one banner a page shows when something is missing, in the colour of the thing that is wrong.
+fn notice(ui: &mut egui::Ui, text: &str, action: Option<&str>) -> bool {
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 54.0), egui::Sense::hover());
+    let painter = ui.painter().clone();
+    painter.rect_filled(rect, 10.0, mix(CARD, HOT, 0.10));
+    painter.rect_stroke(rect, 10.0, Stroke::new(1.0_f32, mix(LINE, HOT, 0.5)));
+    let center = egui::pos2(rect.left() + 28.0, rect.center().y);
+    painter.circle_filled(center, 10.0, mix(CARD, HOT, 0.3));
+    painter.circle_stroke(center, 10.0, Stroke::new(1.0_f32, HOT));
+    painter.text(
+        center,
+        Align2::CENTER_CENTER,
+        "!",
+        FontId::new(12.0, FontFamily::Name("semibold".into())),
+        HOT,
+    );
+    painter.text(
+        egui::pos2(rect.left() + 50.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        text,
+        FontId::new(12.5, FontFamily::Proportional),
+        mix(TEXT, HOT, 0.14),
+    );
+    match action {
+        Some(label) => {
+            let font = FontId::new(12.0, FontFamily::Name("semibold".into()));
+            let width = text_width(ui, label, font) + 30.0;
+            action_button(
+                ui,
+                Rect::from_min_size(
+                    egui::pos2(rect.right() - 14.0 - width, rect.center().y - 15.0),
+                    egui::vec2(width, 30.0),
+                ),
+                label,
+                true,
+            )
+        }
+        None => false,
+    }
+}
+
+/// A pill painted into a rect another widget owns.
+fn paint_chip(painter: &egui::Painter, rect: Rect, label: &str, color: Color32) {
+    painter.rect_filled(rect, rect.height() * 0.5, mix(CARD, color, 0.14));
+    painter.rect_stroke(
+        rect,
+        rect.height() * 0.5,
+        Stroke::new(1.0_f32, mix(LINE, color, 0.45)),
+    );
+    painter.circle_filled(
+        egui::pos2(rect.left() + 11.0, rect.center().y),
+        3.0,
+        color,
+    );
+    painter.text(
+        egui::pos2(rect.left() + 19.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::new(11.5, FontFamily::Name("medium".into())),
+        color,
+    );
+}
+
+/// The line icons of the section panel: drawn from segments, so they stay crisp at any scale and
+/// need no icon font in the binary.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Icon {
+    Play,
+    Folder,
+    Shield,
+    Download,
+    Grid,
+    Console,
+}
+
+fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
+    let size = rect.width();
+    let at = |x: f32, y: f32| rect.min + egui::vec2(x * size, y * size);
+    let stroke = Stroke::new(1.6_f32, color);
+    let seg = |a: (f32, f32), b: (f32, f32)| {
+        painter.line_segment([at(a.0, a.1), at(b.0, b.1)], stroke);
+    };
+    match icon {
+        Icon::Play => {
+            painter.add(egui::Shape::convex_polygon(
+                vec![at(0.24, 0.16), at(0.84, 0.5), at(0.24, 0.84)],
+                color,
+                Stroke::NONE,
+            ));
+        }
+        Icon::Folder => {
+            seg((0.16, 0.30), (0.44, 0.30));
+            seg((0.44, 0.30), (0.44, 0.42));
+            seg((0.44, 0.42), (0.84, 0.42));
+            seg((0.84, 0.42), (0.84, 0.76));
+            seg((0.84, 0.76), (0.16, 0.76));
+            seg((0.16, 0.76), (0.16, 0.30));
+        }
+        Icon::Shield => {
+            seg((0.5, 0.16), (0.82, 0.30));
+            seg((0.5, 0.16), (0.18, 0.30));
+            seg((0.18, 0.30), (0.20, 0.62));
+            seg((0.82, 0.30), (0.80, 0.62));
+            seg((0.20, 0.62), (0.50, 0.86));
+            seg((0.80, 0.62), (0.50, 0.86));
+        }
+        Icon::Download => {
+            seg((0.5, 0.16), (0.5, 0.62));
+            seg((0.32, 0.46), (0.5, 0.64));
+            seg((0.68, 0.46), (0.5, 0.64));
+            seg((0.18, 0.80), (0.82, 0.80));
+        }
+        Icon::Grid => {
+            for (x, y) in [(0.16, 0.16), (0.54, 0.16), (0.16, 0.54), (0.54, 0.54)] {
+                painter.rect_stroke(
+                    Rect::from_min_size(at(x, y), egui::vec2(0.30 * size, 0.30 * size)),
+                    2.0,
+                    Stroke::new(1.4_f32, color),
+                );
+            }
+        }
+        Icon::Console => {
+            seg((0.20, 0.34), (0.46, 0.50));
+            seg((0.46, 0.50), (0.20, 0.66));
+            seg((0.54, 0.68), (0.82, 0.68));
+        }
+    }
+}
+
 // ---------------------------------------------------------------- app
 
 /// One toast: a short confirmation of something that just happened, gone in a few seconds. The log
@@ -1558,7 +1886,7 @@ impl Dot {
         match self {
             Dot::Done => MINT,
             Dot::Part => WARN,
-            Dot::Active => HOT,
+            Dot::Active => ORANGE,
             Dot::Todo => DIM,
         }
     }
@@ -1658,13 +1986,18 @@ impl App {
         }
         if found {
             app.push_log(format!("found a launcher folder by itself: {}", app.path));
-            app.status = "Found a launcher folder — check it on step 1.".into();
+            app.status = "Found a launcher folder — check it under Setup.".into();
+        }
+        // Land on Play when the trainer is already installed: the window opens on the page that has
+        // the button people came for.
+        if installed_version(&app.path).is_some() {
+            app.step = Step::Finish;
         }
         // The Visual C++ runtime is *checked* at startup, never installed: an installer that writes
         // to the system before the first click is not what anybody expects from opening a window.
         app.push_log(match app.prereq {
             Some(true) => "Visual C++ runtime: already installed".to_string(),
-            _ => "Visual C++ runtime: missing (step 2 installs it on request)".to_string(),
+            _ => "Visual C++ runtime: missing (Runtimes installs it on request)".to_string(),
         });
         let ctx = cc.egui_ctx.clone();
         app.check_update(&ctx);
@@ -1781,7 +2114,13 @@ impl App {
                     Dot::Todo
                 }
             }
-            Step::Finish => Dot::Todo,
+            Step::Finish => {
+                if installed_version(&self.path).is_some() && self.target.exists {
+                    Dot::Done
+                } else {
+                    Dot::Todo
+                }
+            }
         }
     }
 
@@ -2368,7 +2707,7 @@ impl App {
 // ---------------------------------------------------------------- window frame
 
 impl App {
-    /// One frame: background, app bar, sidebar, page, footer, toasts.
+    /// One frame: background, section panel, page column, status strip, bottom bar, toasts.
     fn drive(&mut self, ctx: &egui::Context) {
         if !self.centred {
             self.centred = true;
@@ -2390,30 +2729,12 @@ impl App {
         self.take_dropped(ctx);
         self.shortcuts(ctx);
 
-        egui::TopBottomPanel::top("bar")
-            .exact_height(BAR_H)
-            .frame(
-                egui::Frame::none()
-                    .fill(PANEL)
-                    .inner_margin(egui::Margin::symmetric(22.0, 0.0)),
-            )
-            .show(ctx, |ui| self.app_bar(ui));
-
+        // The bottom bar runs the whole width, the way a launcher's does; the section panel and the
+        // page stand on top of it, and the status strip belongs to the page column only.
         egui::TopBottomPanel::bottom("foot")
             .exact_height(FOOT_H)
             .frame(egui::Frame::none().fill(PANEL))
             .show(ctx, |ui| self.footer(ui));
-
-        if self.show_log {
-            egui::TopBottomPanel::bottom("log")
-                .exact_height(168.0)
-                .frame(
-                    egui::Frame::none()
-                        .fill(INK)
-                        .inner_margin(egui::Margin::symmetric(26.0, 12.0)),
-                )
-                .show(ctx, |ui| self.log_panel(ui));
-        }
 
         egui::SidePanel::left("side")
             .exact_width(SIDE_W)
@@ -2421,27 +2742,31 @@ impl App {
             .frame(
                 egui::Frame::none()
                     .fill(PANEL)
-                    .inner_margin(egui::Margin::symmetric(14.0, 18.0)),
+                    .inner_margin(egui::Margin::symmetric(10.0, 0.0)),
             )
             .show(ctx, |ui| self.sidebar(ui));
+
+        egui::TopBottomPanel::bottom("strip")
+            .exact_height(STRIP_H)
+            .frame(
+                egui::Frame::none()
+                    .fill(INK)
+                    .inner_margin(egui::Margin::symmetric(PAGE_PAD, 0.0)),
+            )
+            .show(ctx, |ui| self.status_strip(ui));
 
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::none()
-                    .inner_margin(egui::Margin::symmetric(PAGE_PAD, 24.0)),
+                    .inner_margin(egui::Margin::symmetric(PAGE_PAD, 0.0)),
             )
             .show(ctx, |ui| {
-                let bar = ui.max_rect();
-                ui.painter()
-                    .line_segment(
-                        [bar.left_top(), bar.left_bottom()],
-                        Stroke::new(1.0_f32, LINE),
-                    );
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
+                        ui.add_space(28.0);
                         self.page(ui);
-                        ui.add_space(14.0);
+                        ui.add_space(18.0);
                     });
             });
 
@@ -2531,170 +2856,216 @@ impl App {
         }
     }
 
-    // ------------------------------------------------------------ app bar
+    // ------------------------------------------------------------ section panel
 
-    fn app_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_centered(|ui| {
-            if let Some(logo) = self.logo.clone() {
-                ui.add(egui::Image::new(egui::load::SizedTexture::new(
-                    logo.id(),
-                    egui::vec2(26.0, 26.0),
-                )));
-                ui.add_space(10.0);
-            }
-            ui.label(display("LEONIDA TRAINER", 14.5).color(TEXT));
-            ui.add_space(10.0);
-            chip(ui, &format!("SETUP v{VERSION}"), HOT, false, 21.0);
+    fn sidebar(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(18.0);
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new("LEONIDA")
+                    .font(FontId::new(21.0, FontFamily::Name("display".into())))
+                    .color(TEXT),
+            );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if button(ui, "Log", Btn::Ghost, true, 74.0, 30.0)
-                    .on_hover_text("Show the full log (F1)")
-                    .clicked()
-                {
-                    self.show_log = !self.show_log;
-                }
-                ui.add_space(8.0);
-                if button(ui, "GitHub", Btn::Ghost, true, 86.0, 30.0)
-                    .on_hover_text(REPO)
-                    .clicked()
-                {
-                    open_in_shell(REPO_URL);
-                }
-                if let Some(label) = self.update_label() {
-                    ui.add_space(8.0);
-                    let width = text_width(ui, &label, FontId::new(13.0, FontFamily::Name("medium".into()))) + 30.0;
-                    if button(ui, &label, Btn::Warn, !self.update_busy, width, 30.0)
-                        .on_hover_text(self.update_state.clone())
-                        .clicked()
-                    {
-                        let ctx = ui.ctx().clone();
-                        self.apply_update(&ctx);
-                    }
+                if let Some(logo) = self.logo.clone() {
+                    ui.add(egui::Image::new(egui::load::SizedTexture::new(
+                        logo.id(),
+                        egui::vec2(26.0, 26.0),
+                    )));
                 }
             });
         });
-        // edge under the bar, drawn on the panel so it runs the full width of the window
-        let rect = ui.max_rect();
-        ui.painter().line_segment(
-            [
-                egui::pos2(rect.left() - 22.0, rect.bottom() - 0.5),
-                egui::pos2(rect.right() + 22.0, rect.bottom() - 0.5),
-            ],
-            Stroke::new(1.0_f32, LINE),
-        );
-    }
+        ui.add_space(2.0);
+        caps(ui, "TRAINER", ORANGE);
+        ui.add_space(9.0);
+        chip(ui, &format!("SETUP v{VERSION}"), ORANGE, false, 18.0);
+        ui.add_space(18.0);
 
-    // ------------------------------------------------------------ sidebar
-
-    fn sidebar(&mut self, ui: &mut egui::Ui) {
-        caps(ui, "SETUP FLOW", DIM);
-        ui.add_space(10.0);
         let mut jump = None;
-        for step in Step::ALL {
-            let dot = self.step_dot(step);
-            let active = step == self.step;
+        let mut console = false;
+        for step in Step::ORDER {
             let reachable = self.reachable(step);
-            let response = nav_row(ui, step, dot, active, reachable);
-            if response.clicked() && reachable && !active {
+            let active = !self.show_log && step == self.step;
+            let dot = self.step_dot(step);
+            let badge = self.section_badge(step);
+            if nav_item(
+                ui,
+                step.icon(),
+                step.label(),
+                step.note(),
+                active,
+                reachable,
+                dot,
+                badge,
+            ) {
                 jump = Some(step);
             }
-            ui.add_space(6.0);
+            ui.add_space(2.0);
+        }
+        // The console closes the list, the way a launcher parks its log at the bottom of the sections.
+        let console_dot = if self.show_log { Dot::Active } else { Dot::Todo };
+        if nav_item(
+            ui,
+            Icon::Console,
+            "Console",
+            "what the setup did",
+            self.show_log,
+            true,
+            console_dot,
+            None,
+        ) {
+            console = true;
         }
         if let Some(step) = jump {
             self.step = step;
+            self.show_log = false;
+        }
+        if console {
+            self.show_log = !self.show_log;
         }
 
-        // The readiness card sits on the floor of the sidebar, whatever the window height is.
-        let spare = ui.available_height() - 132.0;
+        // Community cards and the version card, pinned to the floor of the panel.
+        let stack = 48.0 + 8.0 + 48.0 + 8.0 + 46.0 + 14.0;
+        let spare = ui.available_height() - stack;
         if spare > 0.0 {
             ui.add_space(spare);
         }
-        self.readiness_card(ui);
+        if promo_card(ui, "Star on GitHub", "source, issues, ideas", VIOLET) {
+            open_in_shell(REPO_URL);
+        }
+        ui.add_space(8.0);
+        if promo_card(ui, "All releases", "changelog and old builds", BLUE) {
+            open_in_shell(RELEASES_URL);
+        }
+        ui.add_space(8.0);
+        self.version_card(ui);
     }
 
-    fn readiness_card(&mut self, ui: &mut egui::Ui) {
+    /// How many things in a section still need doing, for the badge in the panel.
+    fn section_badge(&self, step: Step) -> Option<usize> {
         let (ready, total) = self.prereq_ready();
-        let installed = installed_version(&self.path);
-        let width = ui.available_width();
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 116.0), egui::Sense::hover());
-        let painter = ui.painter();
-        painter.rect_filled(rect, 13.0, INK);
-        painter.rect_stroke(rect, 13.0, Stroke::new(1.0_f32, LINE));
-        painter.text(
-            egui::pos2(rect.left() + 14.0, rect.top() + 16.0),
-            Align2::LEFT_CENTER,
-            "READINESS",
-            FontId::new(10.5, FontFamily::Name("semibold".into())),
-            DIM,
-        );
-        painter.text(
-            egui::pos2(rect.left() + 14.0, rect.top() + 42.0),
-            Align2::LEFT_CENTER,
-            format!("{ready} of {total} checks ready"),
-            FontId::new(13.0, FontFamily::Name("medium".into())),
-            if ready == total { MINT } else { TEXT },
-        );
-        painter.text(
-            egui::pos2(rect.left() + 14.0, rect.top() + 66.0),
-            Align2::LEFT_CENTER,
-            match &installed {
-                Some(version) if !version.is_empty() => format!("trainer v{version} installed"),
-                _ => "trainer not installed".to_string(),
-            },
-            FontId::new(11.5, FontFamily::Proportional),
-            DIM,
-        );
-        painter.text(
-            egui::pos2(rect.left() + 14.0, rect.top() + 88.0),
-            Align2::LEFT_CENTER,
-            "single-player · offline",
-            FontId::new(11.5, FontFamily::Proportional),
-            mix(DIM, MINT, 0.5),
-        );
-        // three segments, one per check, so the count has a shape as well as a number
-        let seg_w = (rect.width() - 28.0 - 8.0) / 3.0;
-        let state = [
-            self.target.loader.is_some(),
-            self.prereq == Some(true),
-            vicehook_present(&self.path),
-        ];
-        for (index, ok) in state.iter().enumerate() {
-            let x = rect.left() + 14.0 + index as f32 * (seg_w + 4.0);
-            let bar = egui::Rect::from_min_size(
-                egui::pos2(x, rect.bottom() - 10.0),
-                egui::vec2(seg_w, 3.0),
-            );
-            painter.rect_filled(bar, 1.5, if *ok { MINT } else { LINE });
+        match step {
+            Step::Checks if ready < total => Some(total - ready),
+            _ => None,
         }
     }
 
-    // ------------------------------------------------------------ footer
-
-    fn footer(&mut self, ui: &mut egui::Ui) {
-        // progress across the whole window, on the very top edge of the panel
+    /// The version card: the build in hand, and the one thing you can do about it.
+    fn version_card(&mut self, ui: &mut egui::Ui) {
         let width = ui.available_width();
-        let (bar, _) = ui.allocate_exact_size(egui::vec2(width, 2.0), egui::Sense::hover());
-        let painter = ui.painter();
-        painter.rect_filled(bar, 0.0, LINE);
-        let done = (self.step.index() as f32 + 1.0) / Step::ALL.len() as f32;
-        painter.rect_filled(
-            egui::Rect::from_min_max(
-                bar.min,
-                egui::pos2(bar.left() + bar.width() * done, bar.bottom()),
-            ),
-            0.0,
-            mix(HOT, SUN, 0.65),
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 46.0), egui::Sense::hover());
+        let painter = ui.painter().clone();
+        painter.rect_filled(rect, 11.0, INK);
+        painter.rect_stroke(rect, 11.0, Stroke::new(1.0_f32, LINE));
+        painter.text(
+            egui::pos2(rect.left() + 12.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            format!("v{VERSION}"),
+            FontId::new(12.0, FontFamily::Name("semibold".into())),
+            TEXT,
         );
+        let (label, hover) = match self.update_label() {
+            Some(label) => ("Update".to_string(), label),
+            None if self.update_busy => ("Checking…".to_string(), String::new()),
+            None => ("Check updates".to_string(), String::new()),
+        };
+        let font = FontId::new(11.0, FontFamily::Name("semibold".into()));
+        let button_width = text_width(ui, &label, font) + 24.0;
+        let button_rect = Rect::from_min_size(
+            egui::pos2(rect.right() - 8.0 - button_width, rect.center().y - 14.0),
+            egui::vec2(button_width, 28.0),
+        );
+        let accent = self.update.is_some();
+        let clicked = painted_text_button(ui, button_rect, &label, accent);
+        if clicked {
+            let ctx = ui.ctx().clone();
+            if accent {
+                self.apply_update(&ctx);
+            } else if !self.update_busy {
+                self.check_update(&ctx);
+            }
+        }
+        if !hover.is_empty() {
+            let _ = hover;
+        }
+    }
 
-        ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            ui.add_space(26.0);
-            let bad = self.crashed.is_some();
-            let color = if bad {
+    // ------------------------------------------------------------ status strip
+
+    fn status_strip(&self, ui: &mut egui::Ui) {
+        let width = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, STRIP_H), egui::Sense::hover());
+        let painter = ui.painter().clone();
+        painter.line_segment(
+            [rect.left_top(), rect.right_top()],
+            Stroke::new(1.0_f32, LINE),
+        );
+        let installed = installed_version(&self.path);
+        let (ready, total) = self.prereq_ready();
+        let items: Vec<(String, Color32)> = vec![
+            (format!("setup v{VERSION}"), MINT),
+            (
+                if self.target.exists {
+                    "folder set".to_string()
+                } else {
+                    "no folder".to_string()
+                },
+                if self.target.exists { MINT } else { DIM },
+            ),
+            (
+                format!("{ready} of {total} runtimes"),
+                if ready == total { MINT } else { WARN },
+            ),
+            (
+                match &installed {
+                    Some(version) if !version.is_empty() => format!("trainer v{version}"),
+                    _ => "trainer not installed".to_string(),
+                },
+                if installed.is_some() { MINT } else { DIM },
+            ),
+        ];
+        let mut x = rect.left();
+        for (label, color) in &items {
+            painter.circle_filled(egui::pos2(x + 3.0, rect.center().y), 3.0, *color);
+            x += 12.0;
+            let text_width = painter
+                .layout_no_wrap(
+                    label.clone(),
+                    FontId::new(11.0, FontFamily::Proportional),
+                    mix(DIM, TEXT, 0.35),
+                )
+                .size()
+                .x;
+            painter.text(
+                egui::pos2(x, rect.center().y),
+                Align2::LEFT_CENTER,
+                label,
+                FontId::new(11.0, FontFamily::Proportional),
+                mix(DIM, TEXT, 0.35),
+            );
+            x += text_width + 18.0;
+        }
+        painter.text(
+            egui::pos2(rect.right(), rect.center().y),
+            Align2::RIGHT_CENTER,
+            "single-player · offline",
+            FontId::new(11.0, FontFamily::Proportional),
+            mix(DIM, TEXT, 0.2),
+        );
+    }
+
+    // ------------------------------------------------------------ bottom bar
+
+    /// The bottom bar: one line of state on the left, the page's main action on the right.
+    fn footer(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_centered(|ui| {
+            ui.add_space(10.0);
+            let color = if self.crashed.is_some() {
                 ERR
             } else if self.busy() {
                 WARN
             } else {
-                MINT
+                ORANGE
             };
             let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
             ui.painter().circle_filled(dot.center(), 4.0, color);
@@ -2704,71 +3075,157 @@ impl App {
                 .on_hover_text(status);
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(26.0);
-                let next_label = match self.step {
-                    Step::Finish => "Close",
-                    _ => "Continue",
-                };
-                let can_next = match self.step {
-                    Step::Folder => self.target.exists,
-                    _ => true,
-                };
-                if button(ui, next_label, Btn::Primary, can_next, 118.0, 38.0).clicked() {
-                    match self.step {
-                        Step::Finish => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
-                        Step::Folder => {
-                            remember_folder(&self.path);
-                            self.step = Step::Checks;
-                        }
-                        step => self.step = Step::from_index(step.index() + 1),
-                    }
-                    if self.step.index() >= Step::Trainer.index() && !self.release_asked {
-                        self.release_asked = true;
-                        let ctx = ui.ctx().clone();
-                        self.check_release(&ctx);
-                    }
+                ui.add_space(12.0);
+                let (label, enabled) = self.cta();
+                if button(ui, label, Btn::Primary, enabled, 132.0, 40.0).clicked() {
+                    let ctx = ui.ctx().clone();
+                    self.advance(&ctx);
                 }
-                ui.add_space(8.0);
-                if self.step != Step::Folder
-                    && button(ui, "Back", Btn::Ghost, true, 92.0, 38.0).clicked()
-                {
-                    self.step = Step::from_index(self.step.index().saturating_sub(1));
-                }
-                if self.step == Step::Folder && !self.target.exists {
+                if !self.show_log && self.step != Step::Folder {
                     ui.add_space(10.0);
-                    ui.label(body("choose a folder to continue", 11.5).color(DIM));
+                    if button(ui, "Back", Btn::Ghost, true, 84.0, 40.0).clicked() {
+                        self.step = Step::from_index(self.step.index().saturating_sub(1));
+                    }
+                }
+                ui.add_space(18.0);
+                let log = data_dir().join("setup.log");
+                if button(ui, "Setup log", Btn::Quiet, true, 96.0, 40.0)
+                    .on_hover_text("Open the log file this window writes")
+                    .clicked()
+                {
+                    reveal(&log);
                 }
             });
         });
     }
 
-    fn log_panel(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            caps(ui, "LOG", DIM);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if button(ui, "Setup log file", Btn::Quiet, true, 118.0, 26.0).clicked() {
-                    reveal(&data_dir().join("setup.log"));
-                }
-                if button(ui, "Folders", Btn::Quiet, true, 82.0, 26.0).clicked() {
-                    let dir = data_dir();
-                    let _ = std::fs::create_dir_all(&dir);
-                    reveal(&dir);
-                }
-            });
-        });
+    /// The main action of the page, and whether it can be pressed.
+    fn cta(&self) -> (&'static str, bool) {
+        if self.show_log {
+            return ("Continue", true);
+        }
+        match self.step {
+            Step::Folder => ("Continue", self.target.exists),
+            Step::Checks | Step::Trainer | Step::Mods => ("Continue", true),
+            Step::Finish => ("Play", self.target.exists),
+        }
+    }
+
+    /// What the orange button does, page by page.
+    fn advance(&mut self, ctx: &egui::Context) {
+        if self.show_log {
+            self.show_log = false;
+            self.step = Step::Finish;
+            return;
+        }
+        let mut forward = false;
+        match self.step {
+            Step::Folder => {
+                remember_folder(&self.path);
+                self.step = Step::Checks;
+                forward = true;
+            }
+            Step::Finish => self.launch_game(ctx),
+            step => {
+                self.step = Step::from_index(step.index() + 1);
+                forward = true;
+            }
+        }
+        if forward && self.step.index() >= Step::Trainer.index() && !self.release_asked {
+            self.release_asked = true;
+            self.check_release(ctx);
+        }
+    }
+
+    /// The Play button: start the game through the launcher exe in this folder, and say so if there
+    /// is not one to start — a button that silently does nothing is worse than no button.
+    fn launch_game(&mut self, ctx: &egui::Context) {
+        let dir = PathBuf::from(self.path.trim());
+        match launcher_exe(&dir) {
+            Some(exe) => {
+                open_in_shell(&dir.join(&exe).display().to_string());
+                self.status = format!("Started {exe}.");
+                self.push_log(format!("started {exe}"));
+                self.toast(ctx, "Started the game", exe, MINT);
+            }
+            None => {
+                reveal(&dir);
+                self.status = "No launcher exe here — opened the folder instead.".to_string();
+                self.push_log("no launcher exe found; opened the folder".to_string());
+                self.toast(ctx, "No launcher exe here", "Opened the folder instead", WARN);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ console
+
+    fn page_console(&mut self, ui: &mut egui::Ui) {
+        caps(ui, "CONSOLE", mix(DIM, SUN, 0.55));
         ui.add_space(4.0);
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .stick_to_bottom(true)
-            .show(ui, |ui| {
-                for line in &self.log {
-                    ui.label(
-                        RichText::new(line)
-                            .monospace()
-                            .color(Color32::from_rgb(150, 158, 178)),
-                    );
-                }
+        ui.label(
+            RichText::new("What the setup did")
+                .font(FontId::new(25.0, FontFamily::Name("semibold".into())))
+                .color(TEXT),
+        );
+        ui.add_space(6.0);
+        ui.label(
+            body(
+                "Every action, in the order it happened. The same lines are written to setup.log \
+                 next to the trainer's settings.",
+                13.5,
+            )
+            .color(BODY),
+        );
+        ui.add_space(16.0);
+
+        let mut open_dir = false;
+        let mut open_log = false;
+        card(ui, None, 0.0, |ui| {
+            ui.horizontal(|ui| {
+                caps(ui, "OUTPUT", DIM);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if button(ui, "Setup log file", Btn::Quiet, true, 0.0, 26.0).clicked() {
+                        open_log = true;
+                    }
+                    if button(ui, "Folders", Btn::Quiet, true, 0.0, 26.0).clicked() {
+                        open_dir = true;
+                    }
+                });
             });
+            ui.add_space(10.0);
+            let lines: Vec<String> = self.log.iter().rev().take(18).rev().cloned().collect();
+            if lines.is_empty() {
+                ui.label(body("Nothing yet — the first line arrives with the window.", 12.0).color(DIM));
+            }
+            for line in &lines {
+                ui.horizontal(|ui| {
+                    let lower = line.to_ascii_lowercase();
+                    let color = if lower.contains("error") || lower.contains("failed") || lower.contains("missing") {
+                        WARN
+                    } else if lower.contains("installed") || lower.contains("ready") || lower.contains("found") {
+                        MINT
+                    } else {
+                        DIM
+                    };
+                    let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+                    ui.painter().circle_filled(dot.center(), 3.0, color);
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new(line.clone())
+                            .font(FontId::new(12.0, FontFamily::Monospace))
+                            .color(mix(color, TEXT, 0.55)),
+                    );
+                });
+            }
+        });
+        if open_dir {
+            let dir = data_dir();
+            let _ = std::fs::create_dir_all(&dir);
+            reveal(&dir);
+        }
+        if open_log {
+            reveal(&data_dir().join("setup.log"));
+        }
     }
 
     fn paint_toasts(&mut self, ctx: &egui::Context) {
@@ -2788,7 +3245,7 @@ impl App {
             let size = egui::vec2(302.0, 62.0);
             let pos = egui::pos2(
                 screen.right() - 26.0 - size.x + slide,
-                screen.bottom() - FOOT_H - 22.0 - size.y - index as f32 * (size.y + 8.0),
+                screen.bottom() - FOOT_H - STRIP_H - 22.0 - size.y - index as f32 * (size.y + 8.0),
             );
             let area = egui::Area::new(egui::Id::new(("toast", index)))
                 .order(egui::Order::Foreground)
@@ -2846,58 +3303,300 @@ impl App {
     // ------------------------------------------------------------ pages
 
     fn page(&mut self, ui: &mut egui::Ui) {
+        if self.show_log {
+            self.page_console(ui);
+            return;
+        }
         match self.step {
             Step::Folder => self.page_folder(ui),
             Step::Checks => self.page_checks(ui),
             Step::Trainer => self.page_trainer(ui),
             Step::Mods => self.page_mods(ui),
-            Step::Finish => self.page_finish(ui),
+            Step::Finish => self.page_play(ui),
         }
     }
 
-    /// Every page opens the same way: the step tag, the question the page answers, and one line of
-    /// context. The tag carries the step's own accent, so the page and the sidebar agree.
-    fn page_head(&self, ui: &mut egui::Ui, title: &str, intro: &str) {
+    /// Every page opens the same way: an eyebrow in the page's colour, the question it answers, one
+    /// line of context, and at most one action on the title line.
+    fn page_head(&mut self, ui: &mut egui::Ui, action: Option<&str>) {
         let step = self.step;
-        ui.horizontal(|ui| {
-            chip(
-                ui,
-                &format!("{} · {}", step.number(), step.label().to_uppercase()),
-                step.accent(),
-                false,
-                22.0,
-            );
-        });
-        ui.add_space(10.0);
-        ui.label(
-            RichText::new(title)
-                .font(FontId::new(26.0, FontFamily::Name("semibold".into())))
-                .color(TEXT),
+        let (title, intro) = step.heading();
+        caps(
+            ui,
+            &step.label().to_uppercase(),
+            mix(DIM, step.accent(), 0.55),
         );
+        ui.add_space(4.0);
+        let busy = self.busy();
+        let mut clicked = false;
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(title)
+                    .font(FontId::new(25.0, FontFamily::Name("semibold".into())))
+                    .color(TEXT),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(label) = action {
+                    clicked = button(ui, label, Btn::Ghost, !busy, 0.0, 32.0).clicked();
+                }
+            });
+        });
         ui.add_space(6.0);
         ui.label(body(intro, 13.5).color(BODY));
-        ui.add_space(14.0);
+        ui.add_space(16.0);
+        if clicked {
+            let ctx = ui.ctx().clone();
+            match action {
+                Some("Refresh") => self.retry_mods(&ctx),
+                Some("Auto-detect") => self.autodetect_folder(&ctx),
+                Some("Open log file") => reveal(&data_dir().join("setup.log")),
+                _ => {}
+            }
+        }
     }
 
+    // ------------------------------------------------------------ page: play
+
+    fn page_play(&mut self, ui: &mut egui::Ui) {
+        self.page_head(ui, None);
+
+        let installed = installed_version(&self.path);
+        let asi = Path::new(self.path.trim()).join("LeonidaTrainer.asi");
+        let size = std::fs::metadata(&asi).map(|meta| meta.len()).unwrap_or(0);
+        // A real .asi is hundreds of kilobytes; anything smaller is a failed or empty write.
+        let trainer_ready = size > 50_000;
+        let loader = self.target.loader;
+        let hook = vicehook_present(&self.path);
+        let (pc_ready, pc_total) = self.prereq_ready();
+        let accent = if trainer_ready { GREEN_STEP } else { HOT };
+
+        let mut play = false;
+        let mut open_folder = false;
+        card(ui, Some(accent), 176.0, |ui| {
+            ui.horizontal_top(|ui| {
+                let (mark, _) =
+                    ui.allocate_exact_size(egui::vec2(122.0, 122.0), egui::Sense::hover());
+                paint_halo(ui.painter(), mark.center(), accent, trainer_ready);
+                ui.add_space(4.0);
+                ui.vertical(|ui| {
+                    ui.add_space(4.0);
+                    let (title, note) = match &installed {
+                        Some(version) if !version.is_empty() => (
+                            format!("LeonidaTrainer.asi v{version}"),
+                            format!("{} · installed just now", mb(size)),
+                        ),
+                        _ => (
+                            "The trainer is not installed yet".to_string(),
+                            "Install it from the Trainer page — the bundled build needs no internet."
+                                .to_string(),
+                        ),
+                    };
+                    ui.label(semibold(title, 18.0).color(TEXT));
+                    ui.add_space(2.0);
+                    ui.label(body(note, 11.5).color(DIM));
+                    ui.add_space(12.0);
+                    egui::Grid::new("play-checks")
+                        .num_columns(2)
+                        .spacing(egui::vec2(26.0, 9.0))
+                        .show(ui, |ui| {
+                            let trainer_text = match &installed {
+                                Some(version) if !version.is_empty() => format!("v{version}"),
+                                _ => "missing".to_string(),
+                            };
+                            ui.horizontal(|ui| {
+                                state_item(ui, "Trainer", &trainer_text, trainer_ready)
+                            });
+                            ui.horizontal(|ui| {
+                                state_item(
+                                    ui,
+                                    "ASI loader",
+                                    loader.unwrap_or("missing"),
+                                    loader.is_some(),
+                                )
+                            });
+                            ui.end_row();
+                            ui.horizontal(|ui| {
+                                state_item(
+                                    ui,
+                                    "Visual C++",
+                                    if pc_ready == pc_total { "ready" } else { "missing" },
+                                    pc_ready == pc_total,
+                                )
+                            });
+                            ui.horizontal(|ui| {
+                                state_item(
+                                    ui,
+                                    "ViceHook",
+                                    if hook { "found" } else { "optional" },
+                                    hook,
+                                )
+                            });
+                            ui.end_row();
+                        });
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    ui.vertical(|ui| {
+                        play = button(ui, "Play", Btn::Primary, self.target.exists, 166.0, 44.0)
+                            .clicked();
+                        ui.add_space(8.0);
+                        open_folder = button(
+                            ui,
+                            "Game folder",
+                            Btn::Ghost,
+                            self.target.exists,
+                            166.0,
+                            34.0,
+                        )
+                        .clicked();
+                        ui.add_space(4.0);
+                        ui.label(body("or press F7 in game", 10.5).color(DIM));
+                    });
+                });
+            });
+        });
+
+        let ctx = ui.ctx().clone();
+        if play {
+            self.launch_game(&ctx);
+        }
+        if open_folder {
+            if let Some(folder) = self.folder() {
+                reveal(&folder);
+            }
+        }
+
+        ui.add_space(GAP);
+        card(ui, None, 0.0, |ui| {
+            caps(ui, "IN GAME", DIM);
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                for (key, what) in [
+                    ("F7", "open the menu"),
+                    ("F3", "search it"),
+                    ("Ctrl+Shift+N", "noclip"),
+                    ("Esc", "back one page"),
+                    ("F1", "toggle the log"),
+                ] {
+                    keycap(ui, key);
+                    ui.label(body(what, 11.0).color(DIM));
+                    ui.add_space(10.0);
+                }
+            });
+        });
+
+        ui.add_space(GAP);
+        let mut releases = false;
+        card(ui, None, 0.0, |ui| {
+            ui.horizontal(|ui| {
+                caps(ui, "KEEP IT CURRENT", DIM);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    releases = button(ui, "Releases", Btn::Quiet, true, 0.0, 30.0).clicked();
+                });
+            });
+            ui.add_space(8.0);
+            ui.label(
+                body(
+                    "The setup reads this project's releases when it opens and offers an update in \
+                     the version card.",
+                    12.0,
+                )
+                .color(BODY),
+            );
+            ui.add_space(2.0);
+            ui.label(
+                body(
+                    "The trainer redraws its menu from LeonidaTrainer.ini — a settings change \
+                     needs no re-install.",
+                    11.0,
+                )
+                .color(DIM),
+            );
+        });
+        if releases {
+            open_in_shell(RELEASES_URL);
+        }
+
+        ui.add_space(GAP);
+        card(ui, None, 0.0, |ui| {
+            ui.horizontal(|ui| {
+                caps(ui, "WHAT IS NEW", DIM);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    chip(ui, &format!("v{VERSION}"), MINT, true, 20.0);
+                });
+            });
+            ui.add_space(8.0);
+            ui.label(
+                body(
+                    "A launcher shell: one panel of sections, the main action on the bottom bar.",
+                    12.0,
+                )
+                .color(BODY),
+            );
+            ui.add_space(2.0);
+            ui.label(
+                body(
+                    "Play, Setup, Runtimes, Trainer, Mods and Console — and a Play button that \
+                     starts the game.",
+                    11.0,
+                )
+                .color(DIM),
+            );
+        });
+
+        ui.add_space(GAP);
+        let mut pressed: Option<&str> = None;
+        ui.horizontal(|ui| {
+            for (name, label) in [
+                ("game", "Game folder"),
+                ("settings", "Settings folder"),
+                ("mods", "Mods folder"),
+                ("report", "Probe report"),
+                ("log", "Setup log"),
+            ] {
+                if button(ui, label, Btn::Quiet, true, 0.0, 32.0).clicked() {
+                    pressed = Some(name);
+                }
+            }
+        });
+        match pressed {
+            Some("game") => {
+                if let Some(folder) = self.folder() {
+                    reveal(&folder);
+                }
+            }
+            Some("settings") => reveal(&data_dir()),
+            Some("mods") => reveal(&mods_dir(&self.path)),
+            Some("report") => reveal(&probe_report()),
+            Some(_) => reveal(&data_dir().join("setup.log")),
+            None => {}
+        }
+    }
+
+    // ------------------------------------------------------------ page: setup
+
     fn page_folder(&mut self, ui: &mut egui::Ui) {
-        self.page_head(
-            ui,
-            "Where is your game?",
-            "Point the setup at your launcher folder — the one with the game exe and its ASI loader. \
-             Nothing else on this PC is touched.",
-        );
+        self.page_head(ui, Some("Auto-detect"));
+
+        let mut choose = false;
+        if !self.target.exists {
+            choose = notice(
+                ui,
+                "Select the folder containing the game exe.",
+                Some("Choose folder"),
+            );
+            ui.add_space(GAP);
+        }
 
         let mut browse = false;
-        let mut detect = false;
         let mut changed = false;
-        card(ui, None, 210.0, |ui| {
+        card(ui, None, 0.0, |ui| {
             caps(ui, "GAME FOLDER", DIM);
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                let browse_w = 106.0;
-                let field_w = (ui.available_width() - browse_w - 10.0).max(140.0);
+                let browse_width = 106.0;
+                let field = (ui.available_width() - browse_width - 10.0).max(140.0);
                 let response = ui.add_sized(
-                    egui::vec2(field_w, 44.0),
+                    egui::vec2(field, 38.0),
                     egui::TextEdit::singleline(&mut self.path)
                         .hint_text("C:\\Vodka\\launchers\\…")
                         .font(FontId::new(13.5, FontFamily::Proportional)),
@@ -2905,60 +3604,137 @@ impl App {
                 if response.changed() {
                     changed = true;
                 }
-                if button(ui, "Browse…", Btn::Ghost, true, browse_w, 44.0).clicked() {
+                if button(ui, "Browse…", Btn::Ghost, true, browse_width, 38.0).clicked() {
                     browse = true;
                 }
             });
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                let (exists, loader) = (self.target.exists, self.target.loader);
-                if !exists {
-                    chip(ui, "no folder yet", DIM, true, 24.0);
-                } else {
-                    chip(ui, "folder found", OK, true, 24.0);
-                    ui.add_space(6.0);
-                    match loader {
-                        Some(name) => chip(ui, name, MINT, true, 24.0),
-                        None => chip(ui, "no ASI loader", WARN, true, 24.0),
-                    }
-                    ui.add_space(6.0);
-                    let (family, _) = launcher_family(&self.path);
-                    chip(ui, family, SUN, true, 24.0);
+            ui.add_space(8.0);
+            ui.label(
+                body("…or drop the folder anywhere on this window.", 11.0).color(mix(DIM, MINT, 0.5)),
+            );
+        });
+
+        ui.add_space(GAP);
+        let mut want_loader = false;
+        let mut detect = false;
+        let busy = self.busy();
+        card(ui, None, 0.0, |ui| {
+            caps(ui, "THIS FOLDER", DIM);
+            ui.add_space(8.0);
+            if !self.target.exists {
+                if row(
+                    ui,
+                    WARN,
+                    Tile::Bang,
+                    "No folder yet",
+                    "Pick or drop the folder that holds the game exe.",
+                    RowRight::Button {
+                        label: "Auto-detect",
+                        enabled: true,
+                    },
+                ) {
+                    detect = true;
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if button(ui, "Auto-detect", Btn::Quiet, true, 0.0, 30.0)
-                        .on_hover_text("Look for a launcher folder in the usual places")
-                        .clicked()
-                    {
-                        detect = true;
+            } else {
+                let (family, detail) = launcher_family(&self.path);
+                row(
+                    ui,
+                    GREEN_STEP,
+                    Tile::Tick,
+                    "Folder ready",
+                    self.path.trim(),
+                    RowRight::Chip("folder found"),
+                );
+                hairline(ui, LINE);
+                let note = if detail.is_empty() {
+                    "Vodka, Vise, MiniXS, Larp or a plain ASI folder all work.".to_string()
+                } else {
+                    format!("reading {detail}")
+                };
+                row(
+                    ui,
+                    ORANGE,
+                    Tile::Num("1"),
+                    "Launcher family",
+                    &note,
+                    RowRight::Chip(family),
+                );
+                hairline(ui, LINE);
+                match self.target.loader {
+                    Some(name) => {
+                        row(
+                            ui,
+                            ORANGE,
+                            Tile::Num("2"),
+                            "ASI loader",
+                            &format!("{name} next to the game exe"),
+                            RowRight::Chip("found"),
+                        );
                     }
-                });
-            });
-            ui.add_space(14.0);
-            hairline(ui, LINE);
-            ui.add_space(12.0);
+                    None => {
+                        if row(
+                            ui,
+                            WARN,
+                            Tile::Num("2"),
+                            "ASI loader",
+                            "dinput8.dll next to the game exe · lets the game load .asi plugins",
+                            RowRight::Button {
+                                label: "Install",
+                                enabled: !busy && self.target.exists,
+                            },
+                        ) {
+                            want_loader = true;
+                        }
+                    }
+                }
+            }
+            ui.add_space(4.0);
             ui.label(
                 body(
-                    "Everything below is read from this folder: the launcher family, the loader and \
-                     the files already installed.",
+                    "Everything below is read from this folder, never from what an earlier page \
+                     said.",
                     11.5,
                 )
                 .color(DIM),
             );
-            ui.add_space(2.0);
-            ui.label(
-                body(
-                    "…or drop the folder anywhere on this window.",
-                    11.5,
-                )
-                .color(mix(DIM, MINT, 0.45)),
-            );
+        });
+
+        ui.add_space(GAP);
+        card(ui, None, 0.0, |ui| {
+            caps(ui, "WHERE TO LOOK", DIM);
+            ui.add_space(10.0);
+            for (name, note) in [
+                ("Vodka", "the folder you pointed Vodka at; it holds the game exe"),
+                (
+                    "Vise",
+                    "the folder with vise_core64.dll — mods still go in mods\\",
+                ),
+                (
+                    "MiniXS · Larp · plain ASI",
+                    "the folder with the game exe and dinput8.dll",
+                ),
+            ] {
+                ui.horizontal(|ui| {
+                    let (dot, _) =
+                        ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+                    ui.painter()
+                        .circle_filled(dot.center(), 3.0, mix(LINE, ORANGE, 0.7));
+                    ui.add_space(4.0);
+                    ui.label(medium(name, 11.5).color(TEXT));
+                    ui.label(body(format!("— {note}"), 11.5).color(DIM));
+                });
+                ui.add_space(2.0);
+            }
         });
 
         if changed {
             self.refresh_target();
         }
-        if browse {
+        if detect {
+            let ctx = ui.ctx().clone();
+            self.autodetect_folder(&ctx);
+        }
+        if browse || choose {
             if let Some(folder) = rfd::FileDialog::new()
                 .set_title("Game folder")
                 .pick_folder()
@@ -2966,28 +3742,28 @@ impl App {
                 self.set_folder(folder.display().to_string(), "browse");
             }
         }
-        if detect {
+        if want_loader {
             let ctx = ui.ctx().clone();
-            self.autodetect_folder(&ctx);
+            self.install_asi_loader(&ctx);
         }
 
         // A subfolder that holds the exe but was not the one picked.
         if self.target.exists && self.target.exes == 0 {
             if let Some(child) = self.target.child.clone() {
-                ui.add_space(10.0);
+                ui.add_space(GAP);
                 let mut use_child = false;
-                card(ui, Some(WARN), 74.0, |ui| {
+                card(ui, Some(WARN), 0.0, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(
-                            body(format!("The game exe looks like it is in \"{child}\"."), 12.5)
-                                .color(mix(TEXT, WARN, 0.3)),
+                            body(
+                                format!("The game exe looks like it is in \"{child}\"."),
+                                12.5,
+                            )
+                            .color(mix(TEXT, WARN, 0.3)),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if button(ui, &format!("Use {child}"), Btn::Ghost, true, 0.0, 32.0)
-                                .clicked()
-                            {
-                                use_child = true;
-                            }
+                            use_child = button(ui, &format!("Use {child}"), Btn::Ghost, true, 0.0, 32.0)
+                                .clicked();
                         });
                     });
                 });
@@ -2997,205 +3773,181 @@ impl App {
                 }
             }
         }
-
-        ui.add_space(GAP);
-        card(ui, None, 158.0, |ui| {
-            caps(ui, "WHERE TO LOOK", DIM);
-            ui.add_space(14.0);
-            for (name, note) in [
-                ("Vodka", "the folder you pointed Vodka at; it holds the game exe"),
-                ("Vise", "the folder with vise_core64.dll — mods still go in mods\\"),
-                (
-                    "MiniXS · Larp · plain ASI",
-                    "the folder with the game exe and dinput8.dll",
-                ),
-            ] {
-                ui.horizontal(|ui| {
-                    let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
-                    ui.painter().circle_filled(dot.center(), 4.0, mix(LINE, HOT, 0.55));
-                    ui.add_space(6.0);
-                    ui.label(medium(name, 12.5).color(TEXT));
-                    ui.label(body(format!("— {note}"), 12.0).color(DIM));
-                });
-                ui.add_space(6.0);
-            }
-        });
-
-        ui.add_space(GAP);
-        card(ui, None, 96.0, |ui| {
-            caps(ui, "THIS RUN", DIM);
-            ui.add_space(10.0);
-            ui.label(
-                body(
-                    "Five short pages · about a minute · nothing is written until you press a button.",
-                    12.5,
-                )
-                .color(BODY),
-            );
-            ui.add_space(4.0);
-            ui.label(
-                body(
-                    "A trainer that is already installed is backed up to .asi.bak, never overwritten \
-                     silently.",
-                    11.5,
-                )
-                .color(DIM),
-            );
-        });
     }
 
+    // ------------------------------------------------------------ page: runtimes
+
     fn page_checks(&mut self, ui: &mut egui::Ui) {
-        self.page_head(
-            ui,
-            "What this PC needs",
-            "Three things, installed once. Whatever is already there is left alone — no download, no \
-             change.",
-        );
+        self.page_head(ui, None);
 
         let loader = self.target.loader;
         let hook = vicehook_present(&self.path);
         let vc = self.prereq;
         let busy = self.busy();
         let ready = self.target.exists;
-
+        let (done, total) = self.prereq_ready();
         let mut want_loader = false;
         let mut want_vc = false;
         let mut want_hook = false;
 
-        check_row(
-            ui,
-            "ASI loader",
-            "dinput8.dll next to the game exe · lets the game load .asi plugins",
-            loader.is_some(),
+        card(ui, None, 0.0, |ui| {
+            caps(ui, "THIS PC", DIM);
+            ui.add_space(8.0);
             match loader {
-                Some(name) => RowAction::Done(format!("{name} found")),
-                None => RowAction::Install {
-                    label: "Install".into(),
-                    enabled: ready && !busy,
-                    pressed: &mut want_loader,
-                },
-            },
-        );
-
-        check_row(
-            ui,
-            "Visual C++ runtime",
-            "vcruntime140 + msvcp140 · the trainer links against it",
-            vc == Some(true),
+                Some(name) => {
+                    row(
+                        ui,
+                        GREEN_STEP,
+                        Tile::Tick,
+                        "ASI loader",
+                        &format!("{name} next to the game exe · lets the game load .asi plugins"),
+                        RowRight::Chip("found"),
+                    );
+                }
+                None => {
+                    if row(
+                        ui,
+                        WARN,
+                        Tile::Bang,
+                        "ASI loader",
+                        "dinput8.dll next to the game exe · lets the game load .asi plugins",
+                        RowRight::Button {
+                            label: "Install",
+                            enabled: ready && !busy,
+                        },
+                    ) {
+                        want_loader = true;
+                    }
+                }
+            }
+            hairline(ui, LINE);
             if vc == Some(true) {
-                RowAction::Done(if self.prereq_busy {
-                    "installing…".into()
-                } else {
-                    "ready".into()
-                })
-            } else {
-                RowAction::Install {
-                    label: if self.prereq_busy {
-                        "Installing…".into()
-                    } else {
-                        "Install".into()
-                    },
+                row(
+                    ui,
+                    GREEN_STEP,
+                    Tile::Tick,
+                    "Visual C++ runtime",
+                    "vcruntime140 + msvcp140 · the trainer links against it",
+                    RowRight::Chip(if self.prereq_busy { "installing…" } else { "ready" }),
+                );
+            } else if row(
+                ui,
+                WARN,
+                Tile::Bang,
+                "Visual C++ runtime",
+                "vcruntime140 + msvcp140 · the trainer links against it",
+                RowRight::Button {
+                    label: if self.prereq_busy { "Installing…" } else { "Install" },
                     enabled: !busy,
-                    pressed: &mut want_vc,
-                }
-            },
-        );
-
-        check_row(
-            ui,
-            "ViceHook 0.10+",
-            "optional · two of the community mods on the next page need it",
-            hook,
+                },
+            ) {
+                want_vc = true;
+            }
+            hairline(ui, LINE);
             if hook {
-                RowAction::Done("found".into())
-            } else {
-                RowAction::Install {
-                    label: "Install".into(),
+                row(
+                    ui,
+                    GREEN_STEP,
+                    Tile::Tick,
+                    "ViceHook 0.10+",
+                    "optional · two of the community mods on the Mods page need it",
+                    RowRight::Chip("found"),
+                );
+            } else if row(
+                ui,
+                WARN,
+                Tile::Bang,
+                "ViceHook 0.10+",
+                "optional · two of the community mods on the Mods page need it",
+                RowRight::Button {
+                    label: "Install",
                     enabled: ready && !busy,
-                    pressed: &mut want_hook,
-                }
-            },
-        );
+                },
+            ) {
+                want_hook = true;
+            }
+        });
 
-        ui.add_space(4.0);
-        let (done, total) = self.prereq_ready();
+        ui.add_space(GAP);
         let missing = total.saturating_sub(done);
+        let mut install_all = false;
+        let mut recheck = false;
         ui.horizontal(|ui| {
             let label = if missing == 0 {
                 "Everything is in place".to_string()
             } else {
                 format!("Install the {missing} missing")
             };
-            if button(ui, &label, Btn::Primary, missing > 0 && ready && !busy, 268.0, 42.0).clicked()
-            {
-                let ctx = ui.ctx().clone();
-                self.fix_missing(&ctx);
-            }
-            if button(ui, "Re-check this PC", Btn::Quiet, !busy, 176.0, 42.0)
+            install_all = button(
+                ui,
+                &label,
+                Btn::Primary,
+                missing > 0 && ready && !busy,
+                236.0,
+                40.0,
+            )
+            .clicked();
+            if button(ui, "Re-check this PC", Btn::Quiet, !busy, 168.0, 40.0)
                 .on_hover_text("Read the three again from this PC")
                 .clicked()
             {
-                self.refresh_target();
-                self.prereq = Some(vc_runtime_present());
-                self.status = "Re-read the prerequisites from this PC.".into();
+                recheck = true;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(body(format!("{done} of {total} ready"), 12.0).color(if done == total { MINT } else { DIM }));
+                ui.label(
+                    body(format!("{done} of {total} ready"), 11.5)
+                        .color(if done == total { MINT } else { DIM }),
+                );
             });
         });
 
-        if busy {
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                ui.add(egui::Spinner::new().size(14.0).color(WARN));
-                ui.label(body("working… the buttons come back when it is done", 11.5).color(DIM));
-            });
-        }
-
-        if want_loader {
-            let ctx = ui.ctx().clone();
-            self.install_asi_loader(&ctx);
-        }
-        if want_vc {
-            let ctx = ui.ctx().clone();
-            self.install_vc_manually(&ctx);
-        }
-        if want_hook {
-            let ctx = ui.ctx().clone();
-            self.install_vicehook(&ctx);
-        }
-
         ui.add_space(GAP);
-        card(ui, None, 108.0, |ui| {
+        card(ui, None, 0.0, |ui| {
             caps(ui, "LAUNCHER SUPPORT", DIM);
-            ui.add_space(12.0);
+            ui.add_space(8.0);
             ui.label(
                 body(
                     "Vodka, Vise, MiniXS, Larp and standalone ASI folders all work — the trainer \
                      only needs an .asi loader.",
-                    12.5,
+                    12.0,
                 )
                 .color(BODY),
             );
-            ui.add_space(4.0);
+            ui.add_space(2.0);
             ui.label(
                 body(
-                    "Other game builds: drop a build profile into profiles\\ next to the .asi, no new \
-                     release needed.",
-                    11.5,
+                    "Other game builds: drop a build profile into profiles\\ next to the .asi, no \
+                     new release needed.",
+                    11.0,
                 )
                 .color(DIM),
             );
         });
+
+        let ctx = ui.ctx().clone();
+        if want_loader {
+            self.install_asi_loader(&ctx);
+        }
+        if want_vc {
+            self.install_vc_manually(&ctx);
+        }
+        if want_hook {
+            self.install_vicehook(&ctx);
+        }
+        if install_all {
+            self.fix_missing(&ctx);
+        }
+        if recheck {
+            self.refresh_target();
+            self.prereq = Some(vc_runtime_present());
+            self.status = "Re-read the prerequisites from this PC.".into();
+        }
     }
 
+    // ------------------------------------------------------------ page: trainer
+
     fn page_trainer(&mut self, ui: &mut egui::Ui) {
-        self.page_head(
-            ui,
-            "Install the trainer",
-            "One file goes into the folder you picked. Take the build baked into this setup, or the \
-             newest release from GitHub.",
-        );
+        self.page_head(ui, None);
 
         let ready = self.target.exists;
         let busy = self.busy();
@@ -3214,71 +3966,64 @@ impl App {
         };
 
         ui.horizontal_top(|ui| {
-            let gap = GAP;
-            let width = ((ui.available_width() - gap) / 2.0).max(220.0);
-            ui.allocate_ui_with_layout(
-                egui::vec2(width, 238.0),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    card(ui, Some(MINT), 238.0, |ui| {
-                        chip(ui, "BUNDLED", MINT, false, 21.0);
-                        ui.add_space(12.0);
-                        ui.label(semibold("Offline build", 16.5).color(TEXT));
-                        ui.add_space(2.0);
-                        ui.label(body(bundled, 12.0).color(DIM));
-                        ui.add_space(14.0);
-                        ui.label(
-                            body(
-                                "No internet needed. Works with any launcher version you run.",
-                                12.5,
+            let width = ((ui.available_width() - GAP) / 2.0).max(220.0);
+            for (index, (color, eyebrow, title, meta, blurb, label, primary)) in [
+                (
+                    MINT,
+                    "BUNDLED · NO INTERNET",
+                    "Offline build",
+                    bundled.clone(),
+                    "No download. The same build this setup was tested with.",
+                    "Install offline build",
+                    true,
+                ),
+                (
+                    SUN,
+                    "NEWEST · FROM GITHUB",
+                    "From GitHub",
+                    latest.clone(),
+                    "Asks the release list and unpacks the .asi for you.",
+                    online_label,
+                    false,
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                if index > 0 {
+                    ui.add_space(GAP);
+                }
+                ui.allocate_ui_with_layout(
+                    egui::vec2(width, 194.0),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        card(ui, Some(color), 194.0, |ui| {
+                            chip(ui, eyebrow, color, false, 20.0);
+                            ui.add_space(10.0);
+                            ui.label(semibold(title, 17.0).color(TEXT));
+                            ui.add_space(2.0);
+                            ui.label(body(meta, 11.5).color(DIM));
+                            ui.add_space(12.0);
+                            ui.label(body(blurb, 12.0).color(BODY));
+                            ui.add_space(14.0);
+                            let clicked = button(
+                                ui,
+                                label,
+                                if primary { Btn::Primary } else { Btn::Ghost },
+                                ready && !busy && !PAYLOAD.is_empty(),
+                                ui.available_width(),
+                                42.0,
                             )
-                            .color(BODY),
-                        );
-                        ui.add_space(18.0);
-                        offline = button(
-                            ui,
-                            "Install offline build",
-                            Btn::Primary,
-                            ready && !busy && !PAYLOAD.is_empty(),
-                            ui.available_width(),
-                            46.0,
-                        )
-                        .clicked();
-                    });
-                },
-            );
-            ui.add_space(gap);
-            ui.allocate_ui_with_layout(
-                egui::vec2(width, 238.0),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    card(ui, Some(SUN), 238.0, |ui| {
-                        chip(ui, "NEWEST", SUN, false, 21.0);
-                        ui.add_space(12.0);
-                        ui.label(semibold("From GitHub", 16.5).color(TEXT));
-                        ui.add_space(2.0);
-                        ui.label(body(latest, 12.0).color(DIM));
-                        ui.add_space(14.0);
-                        ui.label(
-                            body(
-                                "Downloads the newest release zip and unpacks the .asi for you.",
-                                12.5,
-                            )
-                            .color(BODY),
-                        );
-                        ui.add_space(18.0);
-                        online = button(
-                            ui,
-                            online_label,
-                            Btn::Ghost,
-                            ready && !busy && !self.release_busy,
-                            ui.available_width(),
-                            46.0,
-                        )
-                        .clicked();
-                    });
-                },
-            );
+                            .clicked();
+                            if primary {
+                                offline = clicked;
+                            } else {
+                                online = clicked;
+                            }
+                        });
+                    },
+                );
+            }
         });
 
         if offline {
@@ -3296,7 +4041,7 @@ impl App {
 
         if let Some(job) = self.job.clone() {
             ui.add_space(GAP);
-            card(ui, Some(WARN), 78.0, |ui| {
+            card(ui, Some(WARN), 0.0, |ui| {
                 ui.horizontal(|ui| {
                     ui.add(egui::Spinner::new().size(15.0).color(WARN));
                     ui.add_space(4.0);
@@ -3313,35 +4058,45 @@ impl App {
             .map(|meta| meta.len())
             .unwrap_or(0);
         let mut reveal_folder = false;
-        card(ui, installed.is_some().then_some(OK), 84.0, |ui| {
-            ui.horizontal(|ui| {
-                let (mark, _) = ui.allocate_exact_size(egui::vec2(36.0, 36.0), egui::Sense::hover());
-                let ok = installed.is_some();
-                status_mark(ui.painter(), mark.center(), 15.0, if ok { OK } else { HOT }, ok);
-                ui.add_space(6.0);
-                ui.vertical(|ui| {
-                    let (title, note) = match &installed {
-                        Some(version) if !version.is_empty() => (
-                            format!("LeonidaTrainer.asi v{version} is in this folder"),
-                            format!("{} · {} · written by this setup", mb(size), self.path.trim()),
-                        ),
-                        _ => (
-                            "LeonidaTrainer.asi is not in this folder yet".to_string(),
-                            "The install writes the .asi and LeonidaTrainer-version.txt.".to_string(),
-                        ),
-                    };
-                    ui.label(medium(title, 13.0).color(TEXT));
-                    ui.label(body(note, 11.5).color(DIM));
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if button(ui, "Folder", Btn::Ghost, ready, 0.0, 34.0)
-                        .on_hover_text("Open the game folder")
-                        .clicked()
-                    {
+        card(ui, None, 0.0, |ui| {
+            caps(ui, "IN THIS FOLDER", DIM);
+            ui.add_space(8.0);
+            match &installed {
+                Some(version) if !version.is_empty() => {
+                    row(
+                        ui,
+                        GREEN_STEP,
+                        Tile::Tick,
+                        &format!("LeonidaTrainer.asi v{version}"),
+                        &format!("{} · in {}", mb(size), self.path.trim()),
+                        RowRight::Chip("installed"),
+                    );
+                }
+                _ => {
+                    if row(
+                        ui,
+                        HOT,
+                        Tile::Cross,
+                        "LeonidaTrainer.asi is not there yet",
+                        "The install writes the .asi and LeonidaTrainer-version.txt.",
+                        RowRight::Button {
+                            label: "Folder",
+                            enabled: ready,
+                        },
+                    ) {
                         reveal_folder = true;
                     }
-                });
-            });
+                }
+            }
+            hairline(ui, LINE);
+            row(
+                ui,
+                ORANGE,
+                Tile::Num("i"),
+                "Settings file",
+                "LeonidaTrainer.ini lives in %LOCALAPPDATA%\\Leonida Trainer\\.",
+                RowRight::Chip("on first run"),
+            );
         });
         if reveal_folder {
             if let Some(folder) = self.folder() {
@@ -3350,437 +4105,166 @@ impl App {
         }
 
         ui.add_space(GAP);
-        card(ui, None, 100.0, |ui| {
+        card(ui, None, 0.0, |ui| {
             caps(ui, "WHAT GETS WRITTEN", DIM);
-            ui.add_space(12.0);
+            ui.add_space(10.0);
             for (file, note) in [
                 ("LeonidaTrainer.asi", "the trainer itself, 400 KB or so"),
                 (
                     "LeonidaTrainer-version.txt",
-                    "the build in place, read back by the start page",
+                    "the build in place, read back by the Play page",
                 ),
                 ("LeonidaTrainer.asi.bak", "only when an older copy is replaced"),
             ] {
                 ui.horizontal(|ui| {
                     ui.label(medium(file, 11.5).color(TEXT));
-                    ui.label(body(format!("· {note}"), 11.5).color(DIM));
+                    ui.label(body(format!("· {note}"), 11.0).color(DIM));
                 });
                 ui.add_space(2.0);
             }
         });
-
-        ui.add_space(GAP);
-        ui.horizontal(|ui| {
-            caps(ui, "IN GAME", DIM);
-            ui.add_space(10.0);
-            for (key, what) in [
-                ("F7", "open the menu"),
-                ("F3", "search it"),
-                ("Ctrl+Shift+N", "noclip"),
-            ] {
-                keycap(ui, key);
-                ui.label(body(what, 11.5).color(DIM));
-                ui.add_space(8.0);
-            }
-        });
     }
 
+    // ------------------------------------------------------------ page: mods
+
     fn page_mods(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            chip(
-                ui,
-                &format!("{} · {}", self.step.number(), self.step.label().to_uppercase()),
-                self.step.accent(),
-                false,
-                22.0,
-            );
-        });
-        ui.add_space(10.0);
-        let installed = self
-            .mods
-            .iter()
-            .filter(|state| state.phase == Phase::Done)
-            .count();
-        ui.horizontal(|ui| {
-            ui.label(semibold("Community mods", 26.0).color(TEXT));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if button(ui, "Refresh", Btn::Ghost, !self.busy(), 92.0, 32.0)
-                    .on_hover_text("Ask GitHub again for every mod")
-                    .clicked()
-                {
-                    let ctx = ui.ctx().clone();
-                    self.retry_mods(&ctx);
-                }
-                ui.add_space(8.0);
-                chip(
-                    ui,
-                    &format!("{installed} of {} installed", MODS.len()),
-                    if installed == 0 { DIM } else { MINT },
-                    true,
-                    24.0,
-                );
-            });
-        });
-        ui.add_space(6.0);
-        ui.label(
-            body(
-                "Optional. Each one comes from its author's own GitHub release, into the launcher's \
-                 mods folder. Nothing is bundled here.",
-                13.5,
-            )
-            .color(BODY),
-        );
-        ui.add_space(18.0);
+        self.page_head(ui, Some("Refresh"));
 
         let hook = vicehook_present(&self.path);
         let ready = self.target.exists;
         let busy = self.busy();
         let mut request: Option<usize> = None;
         let mut get_hook = false;
+        let installed = self
+            .mods
+            .iter()
+            .filter(|state| state.phase == Phase::Done)
+            .count();
 
-        for (index, entry) in MODS.iter().enumerate() {
-            let state = &self.mods[index];
-            let phase = state.phase;
-            let blocked = entry.vicehook && !hook;
-            let enabled = ready
-                && !busy
-                && phase != Phase::Working
-                && matches!(phase, Phase::Ready | Phase::Done | Phase::Failed);
-            let (state_text, color) = match phase {
-                Phase::Idle => ("not checked yet".to_string(), DIM),
-                Phase::Checking => ("asking GitHub…".to_string(), DIM),
-                Phase::Ready => (
-                    format!(
-                        "{}{}",
-                        if entry.key == "-" {
-                            "ready · runs its own installer".to_string()
-                        } else {
-                            format!("ready · {} opens it", entry.key)
-                        },
-                        if blocked { " · needs ViceHook" } else { "" }
-                    ),
-                    if blocked { WARN } else { OK },
-                ),
-                Phase::Working => ("downloading…".to_string(), WARN),
-                Phase::Done => ("installed".to_string(), OK),
-                Phase::Failed => (short(&state.message), ERR),
-            };
-            let label = match phase {
-                Phase::Done => "Reinstall",
-                Phase::Failed => "Retry",
-                Phase::Working => "Working…",
-                _ => "Install",
-            };
-            let version = if state.version.is_empty() {
-                String::new()
-            } else {
-                format!("{} · {}", state.version, mb(state.size))
-            };
-            let texture = self.art.get(index).and_then(|slot| slot.clone());
+        ui.horizontal(|ui| {
+            chip(
+                ui,
+                &format!("{installed} of {} installed", MODS.len()),
+                if installed == 0 { DIM } else { MINT },
+                true,
+                22.0,
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let dir = mods_dir(&self.path);
+                ui.label(body(format!("into {}", dir.display()), 11.0).color(DIM));
+            });
+        });
+        ui.add_space(GAP);
 
-            card(ui, None, 92.0, |ui| {
-                ui.horizontal(|ui| {
-                    let (rect, _) =
-                        ui.allocate_exact_size(egui::vec2(60.0, 60.0), egui::Sense::hover());
-                    paint_tile(ui.painter(), rect, entry.name, entry.tint, texture.as_ref());
-                    ui.add_space(14.0);
-                    ui.vertical(|ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(medium(entry.name, 13.5).color(TEXT))
-                                .on_hover_text(entry.blurb);
-                            if !version.is_empty() {
-                                ui.label(body(format!("by {}", entry.author), 11.5).color(DIM));
-                                ui.label(body(version.clone(), 11.5).color(DIM));
+        card(ui, None, 0.0, |ui| {
+            for (index, entry) in MODS.iter().enumerate() {
+                let state = &self.mods[index];
+                let phase = state.phase;
+                let blocked = entry.vicehook && !hook;
+                let enabled = ready
+                    && !busy
+                    && phase != Phase::Working
+                    && matches!(phase, Phase::Ready | Phase::Done | Phase::Failed);
+                let (state_text, color) = match phase {
+                    Phase::Idle => ("not checked yet".to_string(), DIM),
+                    Phase::Checking => ("asking GitHub…".to_string(), DIM),
+                    Phase::Ready => (
+                        format!(
+                            "{}{}",
+                            if entry.key == "-" {
+                                "ready · own installer".to_string()
                             } else {
-                                ui.label(body(format!("by {}", entry.author), 11.5).color(DIM));
-                            }
-                        });
-                        ui.add_space(2.0);
-                        ui.label(body(entry.blurb, 12.0).color(BODY))
-                            .on_hover_text(entry.note);
-                        ui.add_space(2.0);
-                        ui.label(body(state_text, 11.0).color(color)).on_hover_text(entry.note);
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if button(ui, label, Btn::Ghost, enabled, 100.0, 34.0)
-                            .on_hover_text(entry.note)
-                            .clicked()
-                        {
-                            request = Some(index);
-                        }
-                    });
+                                format!("ready · {} opens it", entry.key)
+                            },
+                            if blocked { " · needs ViceHook" } else { "" }
+                        ),
+                        if blocked { WARN } else { MINT },
+                    ),
+                    Phase::Working => ("downloading…".to_string(), WARN),
+                    Phase::Done => ("installed".to_string(), MINT),
+                    Phase::Failed => (short(&state.message), ERR),
+                };
+                let label = match phase {
+                    Phase::Done => "Reinstall",
+                    Phase::Failed => "Retry",
+                    Phase::Working => "Working…",
+                    _ => "Install",
+                };
+                let version = if state.version.is_empty() {
+                    String::new()
+                } else {
+                    format!("{} · {}", state.version, mb(state.size))
+                };
+                let note = if version.is_empty() {
+                    format!("by {} · {}", entry.author, entry.blurb)
+                } else {
+                    format!("by {} · {}", entry.author, version)
+                };
+                let texture = self.art.get(index).and_then(|slot| slot.as_ref());
+                if row(
+                    ui,
+                    entry.tint,
+                    Tile::Art {
+                        name: entry.name,
+                        texture,
+                    },
+                    entry.name,
+                    &note,
+                    RowRight::ChipAnd {
+                        chip: state_text.as_str(),
+                        label,
+                        enabled,
+                    },
+                ) {
+                    request = Some(index);
+                }
+                if index + 1 < MODS.len() {
+                    hairline(ui, LINE);
+                }
+            }
+        });
+
+        ui.add_space(GAP);
+        if hook {
+            card(ui, None, 0.0, |ui| {
+                ui.horizontal(|ui| {
+                    row(
+                        ui,
+                        GREEN_STEP,
+                        Tile::Tick,
+                        "ViceHook is in the mods folder",
+                        "The two mods that need it can install.",
+                        RowRight::None,
+                    );
                 });
             });
-            ui.add_space(10.0);
-        }
-
-        if !hook {
-            card(ui, Some(WARN), 60.0, |ui| {
+        } else {
+            card(ui, Some(ORANGE), 0.0, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
                         body(
                             "Two mods need ViceHook 0.10+ in the mods folder.",
                             12.0,
                         )
-                        .color(mix(TEXT, WARN, 0.35)),
+                        .color(mix(TEXT, ORANGE, 0.25)),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if button(ui, "Install ViceHook", Btn::Ghost, ready && !busy, 0.0, 32.0)
-                            .clicked()
-                        {
-                            get_hook = true;
-                        }
+                        get_hook = button(ui, "Install ViceHook", Btn::Ghost, ready && !busy, 0.0, 32.0)
+                            .clicked();
                     });
                 });
             });
-        } else {
-            let mods = mods_dir(&self.path);
-            ui.label(body(format!("Installs into {}", mods.display()), 11.5).color(DIM));
         }
 
+        let ctx = ui.ctx().clone();
         if let Some(index) = request {
-            let ctx = ui.ctx().clone();
             self.install_mod(index, &ctx);
         }
         if get_hook {
-            let ctx = ui.ctx().clone();
             self.install_vicehook(&ctx);
         }
     }
 
-    fn page_finish(&mut self, ui: &mut egui::Ui) {
-        let trainer = installed_version(&self.path);
-        let asi = Path::new(self.path.trim()).join("LeonidaTrainer.asi");
-        let asi_size = std::fs::metadata(&asi).map(|meta| meta.len()).unwrap_or(0);
-        // A real .asi is hundreds of kilobytes; anything smaller is a failed or empty write.
-        let trainer_ready = asi_size > 50_000;
-        let loader = self.target.loader;
-        let hook = vicehook_present(&self.path);
-        let installed_mods = self
-            .mods
-            .iter()
-            .zip(MODS.iter())
-            .filter(|(state, _)| state.phase == Phase::Done)
-            .count();
-
-        self.page_head(
-            ui,
-            if trainer_ready { "You are ready" } else { "Almost there" },
-            if trainer_ready {
-                "Read from the disk just now, not remembered from an earlier page. Start the game \
-                 through your launcher and press F7."
-            } else {
-                "The trainer is not in the folder yet — step 3 installs it. Everything else below is \
-                 already checked."
-            },
-        );
-
-        let mut reveal_folder = false;
-        card(ui, trainer_ready.then_some(OK), 190.0, |ui| {
-            ui.horizontal(|ui| {
-                let (mark, _) = ui.allocate_exact_size(egui::vec2(76.0, 76.0), egui::Sense::hover());
-                if trainer_ready {
-                    // three quiet rings, the same halo the overlay puts around a selected row
-                    for ring in 1..=3 {
-                        ui.painter().circle_stroke(
-                            mark.center(),
-                            33.0 + ring as f32 * 6.0,
-                            Stroke::new(
-                                1.0_f32,
-                                Color32::from_rgba_unmultiplied(OK.r(), OK.g(), OK.b(), 26),
-                            ),
-                        );
-                    }
-                }
-                status_mark(
-                    ui.painter(),
-                    mark.center(),
-                    32.0,
-                    if trainer_ready { OK } else { WARN },
-                    trainer_ready,
-                );
-                ui.add_space(16.0);
-                ui.vertical(|ui| {
-                    let title = match &trainer {
-                        Some(version) if !version.is_empty() && trainer_ready => {
-                            format!("LeonidaTrainer.asi v{version}")
-                        }
-                        _ if trainer_ready => "LeonidaTrainer.asi".to_string(),
-                        _ => "Trainer not installed yet".to_string(),
-                    };
-                    ui.label(semibold(title, 18.0).color(TEXT));
-                    ui.add_space(2.0);
-                    ui.label(
-                        body(
-                            if trainer_ready {
-                                format!("{} · installed just now", mb(asi_size))
-                            } else {
-                                "step 3 writes it into the folder you picked".to_string()
-                            },
-                            12.0,
-                        )
-                        .color(DIM),
-                    );
-                    ui.add_space(12.0);
-                    egui::Grid::new("finish-checks")
-                        .num_columns(2)
-                        .spacing([26.0, 10.0])
-                        .show(ui, |ui| {
-                            for (label, value, ok) in [
-                                (
-                                    "Trainer",
-                                    if trainer_ready {
-                                        format!("v{} · {}", trainer.clone().unwrap_or_default(), mb(asi_size))
-                                    } else {
-                                        "missing · step 3".to_string()
-                                    },
-                                    trainer_ready,
-                                ),
-                                (
-                                    "ASI loader",
-                                    match loader {
-                                        Some(name) => name.to_string(),
-                                        None => "missing · step 2".to_string(),
-                                    },
-                                    loader.is_some(),
-                                ),
-                                (
-                                    "Visual C++ runtime",
-                                    match self.prereq {
-                                        Some(true) => "ready".to_string(),
-                                        Some(false) => "missing · step 2".to_string(),
-                                        None => "not checked".to_string(),
-                                    },
-                                    self.prereq == Some(true),
-                                ),
-                                (
-                                    "ViceHook",
-                                    if hook {
-                                        "found".to_string()
-                                    } else {
-                                        "not installed · optional".to_string()
-                                    },
-                                    hook,
-                                ),
-                                (
-                                    "Community mods",
-                                    match installed_mods {
-                                        0 => "none installed · optional".to_string(),
-                                        1 => "1 installed".to_string(),
-                                        count => format!("{count} installed"),
-                                    },
-                                    installed_mods > 0,
-                                ),
-                            ] {
-                                let (dot, _) = ui.allocate_exact_size(
-                                    egui::vec2(8.0, 8.0),
-                                    egui::Sense::hover(),
-                                );
-                                let color = if ok { OK } else { WARN };
-                                ui.painter().circle_filled(dot.center(), 4.0, mix(CARD, color, 0.3));
-                                ui.painter().circle_stroke(
-                                    dot.center(),
-                                    4.0,
-                                    Stroke::new(1.0_f32, color),
-                                );
-                                ui.horizontal(|ui| {
-                                    ui.label(medium(label, 12.0).color(BODY));
-                                    ui.label(body(value, 12.0).color(DIM));
-                                });
-                                ui.end_row();
-                            }
-                        });
-                });
-            });
-        });
-
-        ui.add_space(GAP);
-        card(ui, None, 104.0, |ui| {
-            caps(ui, "IN GAME", DIM);
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                for (key, what) in [
-                    ("F7", "open the menu"),
-                    ("F3", "search it"),
-                    ("Ctrl+Shift+N", "noclip"),
-                    ("Esc", "back one page"),
-                ] {
-                    keycap(ui, key);
-                    ui.label(body(what, 11.5).color(DIM));
-                    ui.add_space(10.0);
-                }
-            });
-            ui.add_space(10.0);
-            ui.label(
-                body(
-                    "Settings: %LOCALAPPDATA%\\Leonida Trainer\\LeonidaTrainer.ini",
-                    11.0,
-                )
-                .color(DIM),
-            );
-        });
-
-        ui.add_space(GAP);
-        card(ui, None, 96.0, |ui| {
-            caps(ui, "KEEP IT CURRENT", DIM);
-            ui.add_space(12.0);
-            ui.label(
-                body(
-                    "The setup checks this project's releases when it opens and offers an update in \
-                     the top bar.",
-                    12.0,
-                )
-                .color(BODY),
-            );
-            ui.add_space(4.0);
-            ui.label(
-                body(
-                    "The trainer itself redraws its menu from LeonidaTrainer.ini — nothing to \
-                     re-install for a settings change.",
-                    11.5,
-                )
-                .color(DIM),
-            );
-        });
-
-        ui.add_space(GAP);
-        ui.horizontal_wrapped(|ui| {
-            let has_folder = self.target.exists;
-            if button(ui, "Game folder", Btn::Quiet, has_folder, 0.0, 36.0).clicked() {
-                reveal_folder = true;
-            }
-            if button(ui, "Settings folder", Btn::Quiet, true, 0.0, 36.0).clicked() {
-                let dir = data_dir();
-                let _ = std::fs::create_dir_all(&dir);
-                reveal(&dir);
-            }
-            if button(ui, "Mods folder", Btn::Quiet, has_folder, 0.0, 36.0).clicked() {
-                if let Some(folder) = self.folder() {
-                    let mods = folder.join("mods");
-                    let _ = std::fs::create_dir_all(&mods);
-                    reveal(&mods);
-                }
-            }
-            let report = probe_report();
-            let has_report = report.is_file();
-            if button(ui, "Probe report", Btn::Quiet, has_report, 0.0, 36.0)
-                .on_hover_text("Written by the trainer when a build is not recognised")
-                .clicked()
-            {
-                reveal(&report);
-            }
-            if button(ui, "Setup log", Btn::Quiet, true, 0.0, 36.0).clicked() {
-                reveal(&data_dir().join("setup.log"));
-            }
-        });
-        if reveal_folder {
-            if let Some(folder) = self.folder() {
-                reveal(&folder);
-            }
-        }
-    }
-
-    /// Shown instead of the wizard when a page panicked: the window stays open, the log has the details.
     fn crashed_panel(&mut self, ctx: &egui::Context) {
         paint_background(ctx, 0.0);
         egui::CentralPanel::default()
@@ -3824,111 +4308,252 @@ impl App {
     }
 }
 
-/// A row of the sidebar: number, label, one-line note and the dot that says where the step stands.
-fn nav_row(ui: &mut egui::Ui, step: Step, dot: Dot, active: bool, reachable: bool) -> egui::Response {
+/// A section of the left panel: icon, label, one-line note, and either a badge saying how much is
+/// left to do or a dot saying whether it is done. Returns true when it is clicked.
+fn nav_item(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    title: &str,
+    note: &str,
+    active: bool,
+    reachable: bool,
+    dot: Dot,
+    badge: Option<usize>,
+) -> bool {
     let width = ui.available_width();
     let sense = if reachable {
         egui::Sense::click()
     } else {
         egui::Sense::hover()
     };
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 52.0), sense);
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 46.0), sense);
     let painter = ui.painter().clone();
     if active {
-        painter.rect_filled(rect, 13.0, mix(CARD, HOT, 0.12));
-        painter.rect_stroke(rect, 13.0, Stroke::new(1.0_f32, mix(LINE, HOT, 0.35)));
+        painter.rect_filled(rect, 10.0, mix(CARD, TEXT, 0.06));
         painter.rect_filled(
             egui::Rect::from_min_max(
-                egui::pos2(rect.left(), rect.top() + 12.0),
-                egui::pos2(rect.left() + 2.5, rect.bottom() - 12.0),
+                egui::pos2(rect.left(), rect.top() + 13.0),
+                egui::pos2(rect.left() + 2.5, rect.bottom() - 13.0),
             ),
             2.0,
-            HOT,
+            ORANGE,
         );
-    } else if response.hovered() && reachable {
-        painter.rect_filled(rect, 13.0, Color32::from_white_alpha(6));
+    } else if reachable && response.hovered() {
+        painter.rect_filled(rect, 10.0, Color32::from_white_alpha(6));
     }
     let ink = if !reachable {
-        mix(DIM, INK, 0.35)
+        mix(DIM, INK, 0.3)
     } else if active {
         TEXT
     } else {
         BODY
     };
-    painter.text(
-        egui::pos2(rect.left() + 16.0, rect.top() + 19.0),
-        Align2::LEFT_CENTER,
-        step.number(),
-        FontId::new(11.5, FontFamily::Name("display".into())),
-        if active { HOT } else { DIM },
+    paint_icon(
+        &painter,
+        egui::Rect::from_min_size(
+            egui::pos2(rect.left() + 16.0, rect.top() + 13.0),
+            egui::vec2(20.0, 20.0),
+        ),
+        icon,
+        if active { ORANGE } else { DIM },
     );
     painter.text(
-        egui::pos2(rect.left() + 46.0, rect.top() + 18.0),
+        egui::pos2(rect.left() + 46.0, rect.top() + 17.0),
         Align2::LEFT_CENTER,
-        step.label(),
-        FontId::new(14.0, FontFamily::Name("medium".into())),
+        title,
+        FontId::new(13.5, FontFamily::Name("semibold".into())),
         ink,
     );
     painter.text(
-        egui::pos2(rect.left() + 46.0, rect.top() + 35.0),
+        egui::pos2(rect.left() + 46.0, rect.top() + 33.0),
         Align2::LEFT_CENTER,
-        step.note(),
-        FontId::new(11.5, FontFamily::Proportional),
-        if active { mix(DIM, TEXT, 0.35) } else { DIM },
+        note,
+        FontId::new(10.5, FontFamily::Proportional),
+        if active { mix(DIM, TEXT, 0.4) } else { DIM },
     );
-    painter.circle_filled(
-        egui::pos2(rect.right() - 16.0, rect.top() + 26.0),
-        3.5,
-        if reachable { dot.color() } else { LINE },
-    );
-    if response.hovered() && reachable {
+    match badge {
+        Some(count) => {
+            let marker = egui::Rect::from_min_size(
+                egui::pos2(rect.right() - 26.0, rect.top() + 13.0),
+                egui::vec2(20.0, 20.0),
+            );
+            painter.rect_filled(marker, 9.0, mix(CARD, ORANGE, 0.22));
+            painter.rect_stroke(marker, 9.0, Stroke::new(1.0_f32, mix(LINE, ORANGE, 0.5)));
+            painter.text(
+                marker.center(),
+                Align2::CENTER_CENTER,
+                count.to_string(),
+                FontId::new(10.5, FontFamily::Name("semibold".into())),
+                ORANGE,
+            );
+        }
+        None => {
+            if !active && dot != Dot::Todo {
+                painter.circle_filled(
+                    egui::pos2(rect.right() - 16.0, rect.center().y),
+                    3.5,
+                    dot.color(),
+                );
+            }
+        }
+    }
+    if reachable && response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    response
+    reachable && response.clicked()
 }
 
-/// What a prerequisite row offers on its right: a state pill when there is nothing to do, a button
-/// when there is. The flag is set on click and read by the page afterwards, so no install is ever
-/// started from inside a layout closure.
-enum RowAction<'a> {
-    Done(String),
-    Install {
-        label: String,
-        enabled: bool,
-        pressed: &'a mut bool,
-    },
+/// One of the two community cards at the floor of the panel: a colour, a name and what it is for.
+fn promo_card(ui: &mut egui::Ui, title: &str, note: &str, color: Color32) -> bool {
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 48.0), egui::Sense::click());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 11.0, mix(color, INK, 0.22));
+    painter.rect_stroke(
+        rect,
+        11.0,
+        Stroke::new(1.0_f32, mix(color, TEXT, 0.22)),
+    );
+    painter.line_segment(
+        [
+            egui::pos2(rect.left() + 10.0, rect.top() + 1.0),
+            egui::pos2(rect.right() - 10.0, rect.top() + 1.0),
+        ],
+        Stroke::new(1.0_f32, Color32::from_white_alpha(40)),
+    );
+    painter.text(
+        egui::pos2(rect.left() + 12.0, rect.top() + 18.0),
+        Align2::LEFT_CENTER,
+        title,
+        FontId::new(12.0, FontFamily::Name("semibold".into())),
+        Color32::WHITE,
+    );
+    painter.text(
+        egui::pos2(rect.left() + 12.0, rect.top() + 34.0),
+        Align2::LEFT_CENTER,
+        note,
+        FontId::new(10.5, FontFamily::Proportional),
+        mix(color, Color32::WHITE, 0.72),
+    );
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response.clicked()
 }
 
-/// One prerequisite row: a state mark, what it is, why it matters, and its own button.
-fn check_row(ui: &mut egui::Ui, title: &str, note: &str, ok: bool, action: RowAction<'_>) {
-    let color = if ok { MINT } else { WARN };
-    card(ui, None, 96.0, |ui| {
-        ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(36.0, 36.0), egui::Sense::hover());
-            status_mark(ui.painter(), rect.center(), 17.0, color, ok);
-            ui.add_space(12.0);
-            ui.vertical(|ui| {
-                ui.label(medium(title, 14.5).color(TEXT));
-                ui.add_space(2.0);
-                ui.label(body(note, 12.0).color(DIM));
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match action {
-                RowAction::Done(text) => {
-                    chip(ui, &text, color, true, 24.0);
-                }
-                RowAction::Install {
-                    label,
-                    enabled,
-                    pressed,
-                } => {
-                    if button(ui, &label, Btn::Ghost, enabled, 96.0, 36.0).clicked() {
-                        *pressed = true;
-                    }
-                }
-            });
-        });
-    });
-    ui.add_space(12.0);
+/// A bare text button, painted into a rect the caller owns: the version card's one action.
+fn painted_text_button(ui: &mut egui::Ui, rect: Rect, label: &str, accent: bool) -> bool {
+    let response = ui.interact(
+        rect,
+        egui::Id::new(("text-btn", rect.left() as i32, rect.top() as i32)),
+        egui::Sense::click(),
+    );
+    let hot = response.hovered();
+    let painter = ui.painter();
+    if hot {
+        painter.rect_filled(rect, 7.0, Color32::from_white_alpha(8));
+    }
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        FontId::new(11.0, FontFamily::Name("semibold".into())),
+        if accent {
+            ORANGE
+        } else if hot {
+            TEXT
+        } else {
+            BODY
+        },
+    );
+    if hot {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response.clicked()
+}
+
+/// The big state mark of the Play page: a ring of haloes with a tick in the middle, the same shape
+/// the overlay gives a selected row.
+fn paint_halo(painter: &egui::Painter, center: Pos2, color: Color32, ready: bool) {
+    for ring in 1..=3 {
+        painter.circle_stroke(
+            center,
+            30.0 + ring as f32 * 7.0,
+            Stroke::new(1.0_f32, color.gamma_multiply(0.24)),
+        );
+    }
+    painter.circle_filled(center, 30.0, mix(CARD, color, 0.16));
+    painter.circle_stroke(center, 30.0, Stroke::new(2.0_f32, mix(color, CARD, 0.3)));
+    if ready {
+        painter.line_segment(
+            [
+                egui::pos2(center.x - 12.0, center.y + 1.0),
+                egui::pos2(center.x - 2.0, center.y + 11.0),
+            ],
+            Stroke::new(4.0_f32, color),
+        );
+        painter.line_segment(
+            [
+                egui::pos2(center.x - 2.0, center.y + 11.0),
+                egui::pos2(center.x + 14.0, center.y - 11.0),
+            ],
+            Stroke::new(4.0_f32, color),
+        );
+    } else {
+        painter.text(
+            center,
+            Align2::CENTER_CENTER,
+            "!",
+            FontId::new(30.0, FontFamily::Name("semibold".into())),
+            color,
+        );
+    }
+}
+
+/// One fact in the Play page's summary: a ring, a name and where it stands.
+fn state_item(ui: &mut egui::Ui, label: &str, value: &str, ok: bool) {
+    let color = if ok { GREEN_STEP } else { WARN };
+    let (dot, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+    ui.painter()
+        .circle_filled(dot.center(), 4.0, mix(color, CARD, 0.2));
+    ui.painter()
+        .circle_stroke(dot.center(), 4.0, Stroke::new(1.0_f32, color));
+    ui.add_space(2.0);
+    ui.label(medium(label, 11.5).color(BODY));
+    ui.label(body(value, 11.5).color(if ok { DIM } else { mix(DIM, WARN, 0.5) }));
+}
+
+/// The executable the Play button should start: the launcher by name when it is there, otherwise the
+/// one exe in the folder that is not an uninstaller.
+fn launcher_exe(dir: &Path) -> Option<String> {
+    const WANTED: [&str; 6] = [
+        "vodka.exe",
+        "playgtav.exe",
+        "gta5.exe",
+        "larp.exe",
+        "minixs.exe",
+        "vise.exe",
+    ];
+    const NEVER: [&str; 5] = ["unins000.exe", "setup.exe", "install.exe", "dxsetup.exe", "vcredist.exe"];
+    let entries = std::fs::read_dir(dir).ok()?;
+    let mut candidates: Vec<String> = entries
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .filter(|name| name.to_ascii_lowercase().ends_with(".exe"))
+        .collect();
+    candidates.sort();
+    for wanted in WANTED {
+        if let Some(found) = candidates
+            .iter()
+            .find(|name| name.eq_ignore_ascii_case(wanted))
+        {
+            return Some(found.clone());
+        }
+    }
+    candidates.into_iter().find(|name| {
+        let lower = name.to_ascii_lowercase();
+        !NEVER.contains(&lower.as_str())
+    })
 }
 
 /// Thin glass strip, used for the step bar and other full-width rows.

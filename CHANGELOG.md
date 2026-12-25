@@ -3,6 +3,30 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.5.2] - 2026-12-25
+
+The setup is now a launcher rather than a wizard.
+
+### Changed
+- **A shell, not a form.** The window is a section panel down the left (Play · Setup · Runtimes ·
+  Trainer · Mods · Console), a page column with one big title, a status strip and a bottom bar that
+  carries the one action the page is about. The app bar is gone; the wordmark, the build number and
+  the update check moved into a version card at the floor of the panel.
+- **Play is the home page.** It reads the install from the disk (trainer, loader, runtime, ViceHook)
+  and its button starts the launcher exe found in the folder. The window opens on it when a trainer
+  is already installed, and on Setup when there is nothing yet.
+- **One accent.** Near-black surfaces, a single orange for the main action and the active section,
+  pink for the notice that says what is missing, green for ready. Primary buttons are flat orange
+  instead of the pink-to-gold ramp, and the horizon artwork is gone — a launcher is a dark room with
+  one warm lamp in it, not a poster.
+- **Sections are cards of rows**: a 32 px tile (number, tick, bang, cross or the mod's art), a title,
+  a note, one action at the right edge, a hairline between. The Runtimes badge in the panel counts
+  what is still missing.
+- **The log is a page.** `Console` shows the same lines as `setup.log` with a dot per line (green for
+  done, amber for a warning) and the two folder shortcuts; `F1` still opens it.
+- Community cards (GitHub, releases) at the floor of the panel next to the version card.
+- `tools/preview_setup.py` renders the six screens of the new shell; `docs/images` follows.
+
 ## [1.5.1] - 2026-12-25
 
 A design pass on the new launcher, and two small fixes in the overlay.
