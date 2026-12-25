@@ -56,20 +56,6 @@ const FONT_SEMIBOLD: &[u8] = include_bytes!("../../tools/fonts/Inter-SemiBold.tt
 /// the setup and the menu look like one product.
 const FONT_DISPLAY: &[u8] = include_bytes!("../../tools/fonts/Orbitron.ttf");
 
-/// The UI typeface: Inter, subset to Latin + the symbols the setup prints. Three static faces, so
-/// headings and buttons can be a real weight instead of the same thin default everywhere.
-const FONT_REGULAR: &[u8] = include_bytes!("../../tools/fonts/Inter-Regular.ttf");
-const FONT_MEDIUM: &[u8] = include_bytes!("../../tools/fonts/Inter-Medium.ttf");
-const FONT_SEMIBOLD: &[u8] = include_bytes!("../../tools/fonts/Inter-SemiBold.ttf");
-
-/// One square picture per mod, in `MODS` order: dark navy tiles with the mod's own subject, so the
-/// mods step looks right with no internet at all.
-const MOD_ART: [&[u8]; 4] = [
-    include_bytes!("../../assets/mods/grandtheftmenu.png"),
-    include_bytes!("../../assets/mods/leonida-map-tracker.png"),
-    include_bytes!("../../assets/mods/real-car-logos.png"),
-    include_bytes!("../../assets/mods/persistent-bodyguard.png"),
-];
 
 /// One square picture per mod, in `MODS` order: dark navy tiles with the mod's own subject, so the
 /// mods step looks right with no internet at all.
@@ -311,8 +297,6 @@ enum Msg {
 
 // ---------------------------------------------------------------- files and paths
 
-/// The pages of the wizard, in order. One decision per page: a page that asks for two things is a
-/// page people skip past.
 /// The five pages, in the order they are meant to be read. One decision per page: a page that asks
 /// for two things is a page people skip past.
 #[derive(Clone, Copy, PartialEq, Eq)]
