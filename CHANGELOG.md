@@ -3,6 +3,70 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.5.1] - 2026-12-25
+
+A design pass on the new launcher, and two small fixes in the overlay.
+
+### Changed
+- **Every page is tagged.** A step tag above the title ("01 · GAME FOLDER") carries the step's own
+  accent — pink, amber, mint, violet, green — so the page, its sidebar row and its dot are the same
+  colour. The Finish page glows: three quiet rings around the tick, the same halo the overlay puts
+  around a selected row.
+- **The horizon moved in.** The background now paints the overlay's own artwork: rays into a
+  vanishing point and rungs that tighten towards it, fading out before they reach the cards.
+- **Eyebrows are letter-spaced** ("G A M E  F O L D E R"), drawn glyph by glyph because egui has no
+  tracking on a text run. The previews and the window now agree on it.
+- **Buttons fade instead of snapping** (90 ms) when the pointer crosses them, and toasts slide in
+  from the right with a 3 px spine in the colour of the news — a tick for done, `!` for a failure.
+- **Dropping a folder is now visible while you do it:** a dashed frame and a two-line hint cover the
+  window as soon as a drag is over it, and step 1 says the window takes drops.
+- The mods page counts what is installed ("1 of 4 installed") next to Refresh.
+
+### Fixed
+- **`std::clamp(v, 0, rowCount - 1)` in the overlay's mouse-wheel branch** was only safe because a
+  hovered row implies at least one row. An empty page would have made that clamp undefined; the
+  count is checked now.
+- Removed `kColRow`, a colour constant nothing in the menu painted any more.
+
+## [1.5.0] - 2026-12-25
+
+The setup is rebuilt from scratch. Same jobs, new window: an app bar, a sidebar of steps, one page
+per step, and a state behind every control.
+
+### Changed
+- **The whole launcher window.** It opens at 1180×760 with an app bar (wordmark, setup version, log,
+  GitHub), a sidebar listing the five steps with a state dot each (done / partly / current / to do)
+  and a readiness card counting the three checks, one page in the middle, and a footer with the
+  status line, the navigation buttons and a progress line across the window.
+- **Everything visible is drawn from one palette** (`look` in `installer/src/main.rs`): a pink-to-gold
+  gradient primary button, ghost and quiet buttons, status pills, tick and `!` marks, key caps and the
+  progress bar. Buttons carry a real disabled state instead of a greyed-out copy of the enabled one.
+- **Pages say more and ask less.** Step 1 reads the folder back (loader, launcher family, where
+  `mods\` goes), step 2 gives each prerequisite its own button and a "2 of 3 ready" count, step 3
+  shows what is on disk (version, size, path) next to the two ways to install, step 5 lists what was
+  read from the disk just now with a tick or a warning per line.
+- Toasts confirm what just happened; **F1** opens the log, which now has its own buttons for the log
+  file and the data folder. `Ctrl+1` … `Ctrl+5` jump between steps.
+
+### Added
+- **Auto-detect.** A bounded search (seven roots, three levels, a few hundred folders) of the places
+  a launcher is ever unpacked to, scored by loader + exe + launcher-shaped name. The setup also runs
+  it once when there is no remembered folder, so step 1 is usually already filled in.
+- **Drag & drop.** Dropping a folder on the window sets it, like `Browse…` would.
+- **Busy guard.** While a download, a prerequisite run or a self-update is in flight, every install
+  button is disabled, so a double click cannot start the same job twice.
+
+### Fixed
+- **The Visual C++ runtime used to be installed at startup.** Opening the window could download and
+  run the Microsoft redistributable before the first click, which is not something a setup should do
+  on its own. It is only *checked* now; installing it is a button on step 2.
+- **A missing loader was reported green.** Step 1 printed the "No ASI loader in this folder yet"
+  warning with the same dot the ready state used.
+- **The footer could not tell a failure from a status line** by matching words in the string. The dot
+  follows the real state now: idle, busy or failed.
+- Any step is reachable once a folder is known; before, the settings page could only be opened by
+  walking there.
+
 ## [1.4.1] - 2026-12-20
 
 The setup gets a composition pass and, more importantly, stops being able to fail without saying why.
