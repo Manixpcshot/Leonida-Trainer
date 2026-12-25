@@ -89,9 +89,10 @@ Two ways in, both from [Releases](https://github.com/Manixpcshot/Leonida-Trainer
    picked last time is remembered; otherwise the setup looks in the places a launcher is unpacked to
    and fills the field in by itself.
 2. **Setup** — the page reads the folder back: the launcher family it recognised (Vodka, Vise,
-   MiniXS, Larp, standalone ASI), the `.asi` loader it found and where `mods\` will go. `Browse…`
-   picks a folder by hand, a folder dropped on the window counts too, and **Auto-detect** runs the
-   search again.
+   MiniXS, Larp, standalone ASI), the `.asi` loader it found, the game exe **Play** would start and
+   where `mods\` will go. `Browse…` picks a folder by hand, **Copy** puts the path on the clipboard,
+   a folder dropped on the window counts too, and **Auto-detect** runs the search again. The notice
+   at the top can be closed once you know your way around.
 3. **Runtimes** — ASI loader, Visual C++ runtime and ViceHook, each with its own **Install** button
    and the count "2 of 3 ready". **Install the 2 missing** does the whole list in one run. Nothing
    here is installed behind your back: the runtime is *checked* when the window opens and installed
@@ -139,25 +140,30 @@ and restarts itself.
 ### Community mods
 
 Third-party mods are downloaded from their own GitHub releases and installed into your launcher
-folder; nothing is bundled and each mod stays under its author's license:
+folder; nothing is bundled and each mod stays under its author's license. Eight of them, each with
+its own tile drawn for this project and embedded in the setup, so the page looks the same offline
+while the version and size still come from the author's GitHub release.
 
-Each mod has its own tile, drawn for this project and bundled in the setup, so the list looks the
-same with no internet; the version and size still come from the author's GitHub release.
+| Mod | Author | Where the setup puts it | Needs |
+|---|---|---|---|
+| [GrandTheftMenu](https://github.com/APOTHEKKER/GrandTheftMenu) | APOTHEKKER | the `mods/` of the PC-XBOX zip (`GTM_Host.dll`, `mods\GTM\plugins\GTM_PC.asi`); open with `F5` | — |
+| [Leonida Map Tracker](https://github.com/dimouch-design/Leonida-Map-Tracker) | Dimouch-Mod | the zip's `mods/` into `mods\`; menu on `N` | ViceHook 0.10+ (VISE works too) |
+| [Menyoo](https://github.com/MAFINS/MenyooSP) | MAFINS | `Menyoo.asi` and its `menyooStuff` folder next to the game exe; menu on `F8` | ScriptHookV |
+| [Persistent Bodyguard](https://github.com/affifuddin-hazam/persistent-bodyguard) | affifuddin-hazam | the zip's `mods/` into `mods\`; menu on `F3` | ViceHook 0.10+ |
+| [Real Car Logos](https://github.com/robin00795/gta6-real-car-logos) | robin00795 | unpacks to `LeonidaTrainer-mods\RealCarLogos` and opens it: run its `Installer.bat` there (it rebuilds patches from your game, ~3 GB free) | — |
+| [Simple GangWar](https://github.com/David-Lor/GTAV-SimpleGangWar) | David-Lor | the `.cs` script and its `.ini` into `scripts\`; menu on `B` | ScriptHookVDotNet |
+| [Packfile Limit Adjuster](https://github.com/Chiheb-Bacha/PackfileLimitAdjusterEnhanced) | Chiheb-Bacha | the adjuster and its `.ini` next to the game exe | — |
+| [No Boundary Limits](https://github.com/Chiheb-Bacha/NoBoundaryLimitsEnhanced) | Chiheb-Bacha | the `.asi` next to the game exe | — |
 
-| Mod | Author | What the setup does |
-|---|---|---|
-| [GrandTheftMenu](https://github.com/APOTHEKKER/GrandTheftMenu) | APOTHEKKER | Unpacks the `payload/` of the PC-XBOX zip into `mods/` (`GTM_Host.dll`, `GTM\plugins\GTM_PC.asi`). Open with `F5`. |
-| [Leonida Map Tracker](https://github.com/dimouch-design/Leonida-Map-Tracker) | Dimouch-Mod | Copies the zip's `mods/` (`.asi` + `LeonidaMap/`) into `mods/`. Needs ViceHook 0.10+ or VISE. Menu on `N`. |
-| [Real Car Logos](https://github.com/robin00795/gta6-real-car-logos) | robin00795 | Unpacks to `LeonidaTrainer-mods\RealCarLogos` and opens it: run its `Installer.bat` there (it rebuilds patches from your game, ~3 GB free). |
-| [Persistent Bodyguard](https://github.com/affifuddin-hazam/persistent-bodyguard) | affifuddin-hazam | Copies the zip's `mods/` into `mods/`. Needs ViceHook 0.10+. Menu on `F3`. |
+**A mod says what it needs.** While a dependency is missing, its row reads `needs ScriptHookV` (or
+ViceHook, or ScriptHookVDotNet) and its Install button refuses rather than writing a mod that cannot
+load; the page shows one banner per missing dependency, with a button that installs ViceHook from its
+own release or opens the page where the other two are published. Whatever a mod would replace next
+to the game exe is copied to `<name>.bak` first, the same courtesy the trainer gets.
 
-Each row shows the mod's repository picture (or the author's avatar) next to its name, version,
-size and state, and a **Refresh** button re-asks GitHub. Two of them need
-[ViceHook](https://github.com/0x000NULL/vicehook); the setup offers an **Install ViceHook** button
-that writes `mods\ViceHook.dll` and `mods\ViceMenu.asi` for you.
-
-Adding a mod is one entry in the `MODS` table in `installer/src/main.rs` (name, author, repo, the
-asset name pattern, how to unpack it).
+A **Refresh** button re-asks GitHub, and each row shows the version and size of the release it found
+together with where it will land. Adding a mod is one entry in the `MODS` table in
+`installer/src/main.rs` (name, author, repo, the asset name pattern, where it goes, what it needs).
 
 ### Zip + manual setup
 

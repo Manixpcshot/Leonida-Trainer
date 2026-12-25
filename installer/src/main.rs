@@ -36,6 +36,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const REPO: &str = "Manixpcshot/Leonida-Trainer";
 const REPO_URL: &str = "https://github.com/Manixpcshot/Leonida-Trainer";
 const RELEASES_URL: &str = "https://github.com/Manixpcshot/Leonida-Trainer/releases";
+/// Where the two dependencies that are not on GitHub releases come from.
+const SCRIPTHOOK_PAGE: &str = "https://www.dev-c.com/gtav/scripthookv/";
+const DOTNET_RELEASES: &str = "https://github.com/scripthookvdotnet/scripthookvdotnet/releases";
 const TRAINER_PREFIX: &str = "LeonidaTrainer-v";
 const TRAINER_SUFFIX: &str = "-win64.zip";
 const SETUP_PREFIX: &str = "LeonidaTrainer-Setup-v";
@@ -60,11 +63,15 @@ const FONT_DISPLAY: &[u8] = include_bytes!("../../tools/fonts/Orbitron.ttf");
 
 /// One square picture per mod, in `MODS` order: dark navy tiles with the mod's own subject, so the
 /// mods step looks right with no internet at all.
-const MOD_ART: [&[u8]; 4] = [
+const MOD_ART: [&[u8]; 8] = [
     include_bytes!("../../assets/mods/grandtheftmenu.png"),
     include_bytes!("../../assets/mods/leonida-map-tracker.png"),
-    include_bytes!("../../assets/mods/real-car-logos.png"),
+    include_bytes!("../../assets/mods/menyoo.png"),
     include_bytes!("../../assets/mods/persistent-bodyguard.png"),
+    include_bytes!("../../assets/mods/real-car-logos.png"),
+    include_bytes!("../../assets/mods/simple-gangwar.png"),
+    include_bytes!("../../assets/mods/packfile-limit-adjuster.png"),
+    include_bytes!("../../assets/mods/no-boundary-limits.png"),
 ];
 
 // ---------------------------------------------------------------- releases
@@ -167,8 +174,52 @@ fn mb(bytes: u64) -> String {
 enum ModMode {
     /// Everything under a `mods/` (or `payload/`) folder goes into the launcher's `mods`.
     IntoMods,
+    /// Unpacked into `scripts\`, for the ScriptHookVDotNet scripts.
+    IntoScripts,
+    /// Unpacked next to the game exe: `.asi` plugins and the files they read.
+    IntoRoot,
     /// The archive carries its own installer: unpack it to a helper folder and open that folder.
     OwnInstaller,
+}
+
+/// What a mod needs before it can run. The setup checks for each one on disk, so a mod that cannot
+/// work is shown as such instead of installed and forgotten.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dep {
+    Nothing,
+    ViceHook,
+    ScriptHookV,
+    DotNet,
+}
+
+impl Dep {
+    fn label(self) -> &'static str {
+        match self {
+            Dep::Nothing => "",
+            Dep::ViceHook => "ViceHook",
+            Dep::ScriptHookV => "ScriptHookV",
+            Dep::DotNet => "ScriptHookVDotNet",
+        }
+    }
+
+    fn present(self, path: &str) -> bool {
+        let root = launcher_root(path);
+        match self {
+            Dep::Nothing => true,
+            Dep::ViceHook => vicehook_present(path),
+            Dep::ScriptHookV => ["ScriptHookV.dll"]
+                .iter()
+                .any(|name| root.join(name).is_file() || root.join("mods").join(name).is_file()),
+            Dep::DotNet => [
+                "ScriptHookVDotNet.asi",
+                "ScriptHookVDotNet3.asi",
+                "ScriptHookVDotNet.dll",
+                "ScriptHookVDotNet3.dll",
+            ]
+            .iter()
+            .any(|name| root.join(name).is_file() || root.join("mods").join(name).is_file()),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -180,7 +231,7 @@ struct ModEntry {
     prefix: &'static str,
     suffix: &'static str,
     mode: ModMode,
-    vicehook: bool,
+    dep: Dep,
     blurb: &'static str,
     note: &'static str,
     key: &'static str,
@@ -190,8 +241,9 @@ struct ModEntry {
 /// bundled here: the setup downloads the official file and unpacks it the way each mod documents,
 /// so the authors stay in control of their files and their licenses.
 ///
-/// To add a mod, add one entry here. `prefix`/`suffix` select the asset inside the release.
-const MODS: [ModEntry; 4] = [
+/// To add a mod, add one entry here. `prefix`/`suffix` select the asset inside the release, `mode`
+/// says where it goes and `dep` what has to be installed for it to work.
+const MODS: [ModEntry; 8] = [
     ModEntry {
         name: "GrandTheftMenu",
         author: "APOTHEKKER",
@@ -200,7 +252,7 @@ const MODS: [ModEntry; 4] = [
         prefix: "GTM_v",
         suffix: "_PC-XBOX.zip",
         mode: ModMode::IntoMods,
-        vicehook: false,
+        dep: Dep::Nothing,
         blurb: "Menu with vehicles, weapons, money and missions for the Xbox 1.0.2.1 build on Vodka.",
         note: "Installs GTM_Host.dll and mods\\GTM\\plugins\\GTM_PC.asi",
         key: "F5",
@@ -213,23 +265,23 @@ const MODS: [ModEntry; 4] = [
         prefix: "Leonida-Map-Tracker-",
         suffix: ".zip",
         mode: ModMode::IntoMods,
-        vicehook: true,
+        dep: Dep::ViceHook,
         blurb: "Collectible markers on the map, auto-ticking, with routes to the nearest one.",
         note: "Needs ViceHook 0.10+ in the same mods folder (VISE also works)",
         key: "N",
     },
     ModEntry {
-        name: "Real Car Logos",
-        author: "robin00795",
-        tint: Color32::from_rgb(176, 140, 255),
-        repo: "robin00795/gta6-real-car-logos",
-        prefix: "Vrais-Logos-Voitures-",
+        name: "Menyoo",
+        author: "MAFINS",
+        tint: Color32::from_rgb(236, 116, 214),
+        repo: "MAFINS/MenyooSP",
+        prefix: "MenyooSP",
         suffix: ".zip",
-        mode: ModMode::OwnInstaller,
-        vicehook: false,
-        blurb: "Real badges on cars and steering wheels, plus real vehicle names in 13 languages.",
-        note: "~300 MB · needs ~3 GB free · run its own Installer.bat afterwards",
-        key: "-",
+        mode: ModMode::IntoRoot,
+        dep: Dep::ScriptHookV,
+        blurb: "The veteran single-player trainer: spawner, vehicles, peds, world, teleports.",
+        note: "Writes Menyoo.asi and the menyooStuff folder next to the game exe",
+        key: "F8",
     },
     ModEntry {
         name: "Persistent Bodyguard",
@@ -239,10 +291,62 @@ const MODS: [ModEntry; 4] = [
         prefix: "PersistentBodyguard-v",
         suffix: ".zip",
         mode: ModMode::IntoMods,
-        vicehook: true,
+        dep: Dep::ViceHook,
         blurb: "Hire up to 7 bodyguards that follow you, take orders and stay hired after a reload.",
         note: "Needs ViceHook 0.10+ in the same mods folder",
         key: "F3",
+    },
+    ModEntry {
+        name: "Real Car Logos",
+        author: "robin00795",
+        tint: Color32::from_rgb(176, 140, 255),
+        repo: "robin00795/gta6-real-car-logos",
+        prefix: "Vrais-Logos-Voitures-",
+        suffix: ".zip",
+        mode: ModMode::OwnInstaller,
+        dep: Dep::Nothing,
+        blurb: "Real badges on cars and steering wheels, plus real vehicle names in 13 languages.",
+        note: "~300 MB · needs ~3 GB free · run its own Installer.bat afterwards",
+        key: "-",
+    },
+    ModEntry {
+        name: "Simple GangWar",
+        author: "David-Lor",
+        tint: Color32::from_rgb(255, 138, 76),
+        repo: "David-Lor/GTAV-SimpleGangWar",
+        prefix: "GTAV-SimpleGangWar-",
+        suffix: ".zip",
+        mode: ModMode::IntoScripts,
+        dep: Dep::DotNet,
+        blurb: "Point at two spawns and two teams fight it out where you stand.",
+        note: "Writes the .cs script into scripts\\ · needs ScriptHookVDotNet",
+        key: "B",
+    },
+    ModEntry {
+        name: "Packfile Limit Adjuster",
+        author: "Chiheb-Bacha",
+        tint: Color32::from_rgb(128, 196, 255),
+        repo: "Chiheb-Bacha/PackfileLimitAdjusterEnhanced",
+        prefix: "PackFileLimitAdjuster",
+        suffix: "Enhanced.zip",
+        mode: ModMode::IntoRoot,
+        dep: Dep::Nothing,
+        blurb: "Raises the packfile limits, so added vehicles, peds and maps stop getting dropped.",
+        note: "Writes the adjuster and its .ini next to the game exe",
+        key: "-",
+    },
+    ModEntry {
+        name: "No Boundary Limits",
+        author: "Chiheb-Bacha",
+        tint: Color32::from_rgb(255, 208, 110),
+        repo: "Chiheb-Bacha/NoBoundaryLimitsEnhanced",
+        prefix: "NoBoundaryLimitsEnhanced",
+        suffix: ".zip",
+        mode: ModMode::IntoRoot,
+        dep: Dep::Nothing,
+        blurb: "Takes the invisible wall off the map edge, so you can fly out over the water.",
+        note: "Writes the .asi next to the game exe",
+        key: "-",
     },
 ];
 
@@ -690,6 +794,8 @@ enum Take {
     Folder(&'static str),
     /// Only files that sit directly in the archive root.
     RootFiles,
+    /// Everything, with the one folder the archive wraps it in removed.
+    AllButFirstSegment,
 }
 
 /// Writes the part of `bytes` selected by `take` into `dest`. Returns how many files were written.
@@ -717,6 +823,10 @@ fn unzip_into(bytes: &[u8], take: Take, dest: &Path) -> Result<usize, String> {
             Take::RootFiles => match relative.contains('/') {
                 false => relative.clone(),
                 true => continue,
+            },
+            Take::AllButFirstSegment => match relative.find('/') {
+                Some(index) => relative.get(index + 1..).unwrap_or_default().to_string(),
+                None => relative.clone(),
             },
         };
         if rest.is_empty() {
@@ -755,6 +865,104 @@ fn unzip_for_mod(bytes: &[u8], dest: &Path) -> Result<(usize, &'static str), Str
     } else {
         last_error
     })
+}
+
+/// Unpacks a mod straight into `dest`: the game folder for an `.asi`, `scripts\` for a
+/// ScriptHookVDotNet script. A flat archive lands as it is, a zip that wraps everything in one folder
+/// loses that folder, and anything else keeps its structure — including the `menyooStuff` folder a
+/// plugin reads next to its `.asi`.
+fn unzip_flat(bytes: &[u8], dest: &Path) -> Result<usize, String> {
+    let flat = is_flat(bytes);
+    let wrapped = !flat && wrapped_in_one_folder(bytes);
+    back_up_overwrites(bytes, dest, wrapped);
+    if flat {
+        unzip_into(bytes, Take::RootFiles, dest)
+    } else if wrapped {
+        unzip_into(bytes, Take::AllButFirstSegment, dest)
+    } else {
+        unzip_into(bytes, Take::Everything, dest)
+    }
+}
+
+/// True when every file in the archive sits directly in it, with no folders at all.
+fn is_flat(bytes: &[u8]) -> bool {
+    let Ok(mut archive) = open_zip(bytes) else {
+        return false;
+    };
+    let mut found = false;
+    for index in 0..archive.len() {
+        let Ok(file) = archive.by_index(index) else {
+            continue;
+        };
+        if file.is_dir() {
+            continue;
+        }
+        found = true;
+        if file.name().contains('/') {
+            return false;
+        }
+    }
+    found
+}
+
+/// True when every file in the archive sits inside the same single top-level folder.
+fn wrapped_in_one_folder(bytes: &[u8]) -> bool {
+    let Ok(mut archive) = open_zip(bytes) else {
+        return false;
+    };
+    let mut root: Option<String> = None;
+    for index in 0..archive.len() {
+        let Ok(file) = archive.by_index(index) else {
+            continue;
+        };
+        if file.is_dir() {
+            continue;
+        }
+        let Some(relative) = safe_relative(file.name()) else {
+            continue;
+        };
+        let Some((first, _)) = relative.split_once('/') else {
+            return false;
+        };
+        match &root {
+            None => root = Some(first.to_string()),
+            Some(name) if name != first => return false,
+            Some(_) => {}
+        }
+    }
+    root.is_some()
+}
+
+/// Anything the mod would replace next to the game exe is copied to `<name>.bak` first, the same
+/// courtesy the setup gives its own `LeonidaTrainer.asi`. `wrapped` strips the archive's wrapper
+/// folder, so the check looks where the files will actually land.
+fn back_up_overwrites(bytes: &[u8], dest: &Path, wrapped: bool) {
+    let Ok(mut archive) = open_zip(bytes) else {
+        return;
+    };
+    let mut names = Vec::new();
+    for index in 0..archive.len() {
+        if let Ok(file) = archive.by_index(index) {
+            if !file.is_dir() {
+                names.push(file.name().to_string());
+            }
+        }
+    }
+    for name in names {
+        let Some(relative) = safe_relative(&name) else {
+            continue;
+        };
+        let relative = match (wrapped, relative.split_once('/')) {
+            (true, Some((_, rest))) if !rest.is_empty() => rest.to_string(),
+            _ => relative,
+        };
+        let target = dest.join(relative.replace('/', std::path::MAIN_SEPARATOR_STR));
+        if target.is_file() {
+            let mut backup = target.clone().into_os_string();
+            backup.push(".bak");
+            let _ = std::fs::copy(&target, PathBuf::from(backup));
+        }
+    }
 }
 
 fn write_asi(dir: &Path, bytes: &[u8], version: &str) -> Result<PathBuf, String> {
@@ -1634,6 +1842,39 @@ enum RowRight<'a> {
     },
 }
 
+/// The font a row's state chip uses, and the one its button uses; both are measured before the text
+/// is drawn so nothing overlaps.
+fn chip_font() -> FontId {
+    FontId::new(11.5, FontFamily::Name("medium".into()))
+}
+
+fn button_font() -> FontId {
+    FontId::new(12.0, FontFamily::Name("semibold".into()))
+}
+
+/// Cuts `text` to an ellipsis when it is wider than `width`: a row never draws its note under a
+/// button or a chip.
+fn ellipsize(ui: &egui::Ui, text: &str, font: &FontId, width: f32) -> String {
+    if width <= 0.0 {
+        return String::new();
+    }
+    if text_width(ui, text, font.clone()) <= width {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let (mut low, mut high) = (0usize, chars.len());
+    while low < high {
+        let mid = (low + high + 1) / 2;
+        let candidate: String = chars[..mid].iter().collect::<String>() + "…";
+        if text_width(ui, &candidate, font.clone()) <= width {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    chars[..low].iter().collect::<String>() + "…"
+}
+
 /// One row: a 32 px tile, a title, a note, and one thing to do about it. The unit the whole setup is
 /// built from — a section is a card of these, separated by hairlines.
 fn row(
@@ -1653,18 +1894,34 @@ fn row(
         color,
         tile,
     );
+    // What the right edge will take, so the two lines of text stop before they run under it.
+    let reserved = match &right {
+        RowRight::None => 0.0,
+        RowRight::Chip(text) => text_width(ui, text, chip_font()) + 46.0,
+        RowRight::Button { label, .. } => (text_width(ui, label, button_font()) + 30.0).max(96.0) + 16.0,
+        RowRight::ChipAnd { chip, label, .. } => {
+            (text_width(ui, label, button_font()) + 30.0).max(96.0)
+                + 16.0
+                + 10.0
+                + text_width(ui, chip, chip_font())
+                + 30.0
+        }
+    };
+    let text_width_here = (rect.width() - 50.0 - reserved).max(0.0);
+    let title_font = FontId::new(13.5, FontFamily::Name("medium".into()));
+    let note_font = FontId::new(11.5, FontFamily::Proportional);
     painter.text(
         egui::pos2(rect.left() + 50.0, rect.top() + 25.0),
         Align2::LEFT_CENTER,
-        title,
-        FontId::new(13.5, FontFamily::Name("medium".into())),
+        ellipsize(ui, title, &title_font, text_width_here),
+        title_font,
         TEXT,
     );
     painter.text(
         egui::pos2(rect.left() + 50.0, rect.top() + 43.0),
         Align2::LEFT_CENTER,
-        note,
-        FontId::new(11.5, FontFamily::Proportional),
+        ellipsize(ui, note, &note_font, text_width_here),
+        note_font,
         DIM,
     );
     match right {
@@ -1732,10 +1989,13 @@ fn row(
 }
 
 /// The one banner a page shows when something is missing, in the colour of the thing that is wrong.
-fn notice(ui: &mut egui::Ui, text: &str, action: Option<&str>) -> bool {
+/// Returns (the action was pressed, the banner was closed).
+fn notice(ui: &mut egui::Ui, text: &str, action: Option<&str>, closable: bool) -> (bool, bool) {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 54.0), egui::Sense::hover());
     let painter = ui.painter().clone();
+    let mut acted = false;
+    let mut closed = false;
     painter.rect_filled(rect, 10.0, mix(CARD, HOT, 0.10));
     painter.rect_stroke(rect, 10.0, Stroke::new(1.0_f32, mix(LINE, HOT, 0.5)));
     let center = egui::pos2(rect.left() + 28.0, rect.center().y);
@@ -1755,22 +2015,56 @@ fn notice(ui: &mut egui::Ui, text: &str, action: Option<&str>) -> bool {
         FontId::new(12.5, FontFamily::Proportional),
         mix(TEXT, HOT, 0.14),
     );
-    match action {
-        Some(label) => {
-            let font = FontId::new(12.0, FontFamily::Name("semibold".into()));
-            let width = text_width(ui, label, font) + 30.0;
-            action_button(
-                ui,
-                Rect::from_min_size(
-                    egui::pos2(rect.right() - 14.0 - width, rect.center().y - 15.0),
-                    egui::vec2(width, 30.0),
-                ),
-                label,
-                true,
-            )
+
+    let mut right = rect.right() - 14.0;
+    if closable {
+        let size = 26.0;
+        let close = Rect::from_min_size(
+            egui::pos2(right - size, rect.center().y - size / 2.0),
+            egui::vec2(size, size),
+        );
+        let response = ui.interact(
+            close,
+            egui::Id::new(("notice-close", rect.left() as i32, rect.top() as i32)),
+            egui::Sense::click(),
+        );
+        let ink = if response.hovered() { TEXT } else { DIM };
+        let arm = 5.0;
+        let stroke = Stroke::new(1.6_f32, ink);
+        painter.line_segment(
+            [
+                egui::pos2(close.center().x - arm, close.center().y - arm),
+                egui::pos2(close.center().x + arm, close.center().y + arm),
+            ],
+            stroke,
+        );
+        painter.line_segment(
+            [
+                egui::pos2(close.center().x - arm, close.center().y + arm),
+                egui::pos2(close.center().x + arm, close.center().y - arm),
+            ],
+            stroke,
+        );
+        if response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
-        None => false,
+        closed = response.clicked();
+        right -= size + 4.0;
     }
+    if let Some(label) = action {
+        let font = FontId::new(12.0, FontFamily::Name("semibold".into()));
+        let width = text_width(ui, label, font) + 30.0;
+        acted = action_button(
+            ui,
+            Rect::from_min_size(
+                egui::pos2(right - width, rect.center().y - 15.0),
+                egui::vec2(width, 30.0),
+            ),
+            label,
+            true,
+        );
+    }
+    (acted, closed)
 }
 
 /// A pill painted into a rect another widget owns.
@@ -1920,6 +2214,8 @@ struct App {
     centred: bool,
     /// A panic inside the UI: the window stays open and shows this instead of closing without a word.
     crashed: Option<String>,
+    /// Set when the notice on Setup has been closed; a new folder brings it back.
+    notice_hidden: bool,
     toasts: Vec<Toast>,
     rx: Receiver<Msg>,
     tx: Sender<Msg>,
@@ -1963,7 +2259,7 @@ impl App {
             close_after_update: false,
             job: None,
             progress: 0.0,
-            status: "Ready. Point the setup at your launcher folder.".into(),
+            status: "Ready — choose your launcher folder under Setup.".into(),
             log: Vec::new(),
             mods: MODS.iter().map(|_| ModUi::new()).collect(),
             art,
@@ -1972,6 +2268,7 @@ impl App {
             release_asked: false,
             centred: false,
             crashed: None,
+            notice_hidden: false,
             toasts: Vec::new(),
             rx,
             tx,
@@ -2041,12 +2338,12 @@ impl App {
         self.refresh_target();
         let trimmed = self.path.trim().to_string();
         if trimmed.is_empty() {
-            self.status = "Pick the launcher folder on step 1 first.".into();
+            self.status = "Choose your launcher folder under Setup first.".into();
             self.push_log("install skipped: no launcher folder yet".into());
             return None;
         }
         if !self.target.exists {
-            self.status = format!("{trimmed} is not a folder any more — pick it again on step 1.");
+            self.status = format!("{trimmed} is not a folder any more — pick it again under Setup.");
             self.push_log(format!("install skipped: {trimmed} is not a folder"));
             return None;
         }
@@ -2137,6 +2434,7 @@ impl App {
     /// never disagree.
     fn set_folder(&mut self, path: String, from: &str) {
         self.path = path.trim().to_string();
+        self.notice_hidden = false;
         self.refresh_target();
         if self.target.exists {
             remember_folder(&self.path);
@@ -2159,7 +2457,7 @@ impl App {
             }
             None => {
                 self.push_log("auto-detect: nothing that looks like a launcher folder".into());
-                self.status = "Nothing found — pick the folder by hand on step 1.".into();
+                self.status = "Nothing found — pick the folder by hand under Setup.".into();
                 self.toast(
                     ctx,
                     "No launcher folder found",
@@ -2237,7 +2535,7 @@ impl App {
             return;
         }
         let Some(folder) = self.folder() else {
-            self.toast(ctx, "No folder yet", "Step 1 picks the game folder", WARN);
+            self.toast(ctx, "No folder yet", "Choose the folder under Setup", WARN);
             return;
         };
         match write_asi(&folder, PAYLOAD, PAYLOAD_VERSION.trim()) {
@@ -2266,7 +2564,7 @@ impl App {
             return;
         }
         let Some(folder) = self.folder() else {
-            self.toast(ctx, "No folder yet", "Step 1 picks the game folder", WARN);
+            self.toast(ctx, "No folder yet", "Choose the folder under Setup", WARN);
             return;
         };
         let Some(release) = self.release.clone() else {
@@ -2276,7 +2574,7 @@ impl App {
         let ctx = ctx.clone();
         self.job = Some(format!("Downloading {}", release.name));
         self.progress = 0.05;
-        self.status = format!("Downloading {} …", release.name);
+        self.status = format!("Downloading {}…", release.name);
         std::thread::spawn(move || {
             let result = (|| -> Result<String, String> {
                 send(&tx, Msg::Progress(0.1, "downloading".into()));
@@ -2300,7 +2598,7 @@ impl App {
             return;
         }
         let Some(folder) = self.folder() else {
-            self.toast(ctx, "No folder yet", "Step 1 picks the game folder", WARN);
+            self.toast(ctx, "No folder yet", "Choose the folder under Setup", WARN);
             return;
         };
         let tx = self.tx.clone();
@@ -2339,7 +2637,7 @@ impl App {
             return;
         }
         let Some(folder) = self.folder() else {
-            self.toast(ctx, "No folder yet", "Step 1 picks the game folder", WARN);
+            self.toast(ctx, "No folder yet", "Choose the folder under Setup", WARN);
             return;
         };
         let mods = mods_dir(&self.path);
@@ -2408,7 +2706,7 @@ impl App {
             return;
         }
         if self.folder().is_none() {
-            self.toast(ctx, "No folder yet", "Step 1 picks the game folder", WARN);
+            self.toast(ctx, "No folder yet", "Choose the folder under Setup", WARN);
             return;
         }
         let mods = mods_dir(&self.path);
@@ -2433,11 +2731,24 @@ impl App {
             return;
         };
         if self.folder().is_none() {
-            self.toast(ctx, "No folder yet", "Step 1 picks the game folder", WARN);
+            self.toast(ctx, "No folder yet", "Choose the folder under Setup", WARN);
+            return;
+        }
+        if entry.dep != Dep::Nothing && !entry.dep.present(&self.path) {
+            let what = entry.dep.label().to_string();
+            self.toast(
+                ctx,
+                format!("{what} is not installed"),
+                format!("Install {what} from the banner above, then press Install again."),
+                WARN,
+            );
+            self.status = format!("{} needs {what} first.", entry.name);
+            self.push_log(format!("{}: not installed, {what} is missing", entry.name));
             return;
         }
         let mods = mods_dir(&self.path);
         let root = launcher_root(&self.path);
+        self.push_log(format!("{}: {}", entry.name, entry.note));
 
         self.mods[index].phase = Phase::Working;
         self.mods[index].message = "downloading…".into();
@@ -2457,6 +2768,22 @@ impl App {
                             mods.display(),
                             release.name,
                             used
+                        ))
+                    }
+                    ModMode::IntoScripts => {
+                        let scripts = root.join("scripts");
+                        let count = unzip_flat(&bytes, &scripts)?;
+                        Ok(format!(
+                            "{count} files into {}, from {}",
+                            scripts.display(),
+                            release.name
+                        ))
+                    }
+                    ModMode::IntoRoot => {
+                        let count = unzip_flat(&bytes, &root)?;
+                        Ok(format!(
+                            "{count} files into the game folder, from {}",
+                            release.name
                         ))
                     }
                     ModMode::OwnInstaller => {
@@ -3368,6 +3695,13 @@ impl App {
         let loader = self.target.loader;
         let hook = vicehook_present(&self.path);
         let (pc_ready, pc_total) = self.prereq_ready();
+        let exe = launcher_exe(Path::new(self.path.trim()))
+            .or_else(|| launcher_exe(&launcher_root(&self.path)));
+        let mods_done = self
+            .mods
+            .iter()
+            .filter(|state| state.phase == Phase::Done)
+            .count();
         let accent = if trainer_ready { GREEN_STEP } else { HOT };
 
         let mut play = false;
@@ -3430,6 +3764,23 @@ impl App {
                                     if hook { "found" } else { "optional" },
                                     hook,
                                 )
+                            });
+                            ui.end_row();
+                            ui.horizontal(|ui| {
+                                state_item(
+                                    ui,
+                                    "Game exe",
+                                    exe.as_deref().unwrap_or("missing"),
+                                    exe.is_some(),
+                                )
+                            });
+                            ui.horizontal(|ui| {
+                                let text = if mods_done == 0 {
+                                    "none yet".to_string()
+                                } else {
+                                    format!("{mods_done} installed")
+                                };
+                                state_item(ui, "Mods", &text, mods_done > 0)
                             });
                             ui.end_row();
                         });
@@ -3527,7 +3878,7 @@ impl App {
             ui.add_space(8.0);
             ui.label(
                 body(
-                    "A launcher shell: one panel of sections, the main action on the bottom bar.",
+                    "Eight community mods, and each one says what it needs before it can run.",
                     12.0,
                 )
                 .color(BODY),
@@ -3535,8 +3886,8 @@ impl App {
             ui.add_space(2.0);
             ui.label(
                 body(
-                    "Play, Setup, Runtimes, Trainer, Mods and Console — and a Play button that \
-                     starts the game.",
+                    "Menyoo, Simple GangWar, Packfile Limit Adjuster and No Boundary Limits are new. \
+                     Setup points at the game exe now, copies the path, and its notice can be closed.",
                     11.0,
                 )
                 .color(DIM),
@@ -3578,23 +3929,30 @@ impl App {
         self.page_head(ui, Some("Auto-detect"));
 
         let mut choose = false;
-        if !self.target.exists {
-            choose = notice(
+        if !self.target.exists && !self.notice_hidden {
+            let (acted, closed) = notice(
                 ui,
                 "Select the folder containing the game exe.",
                 Some("Choose folder"),
+                true,
             );
+            choose = acted;
+            if closed {
+                self.notice_hidden = true;
+            }
             ui.add_space(GAP);
         }
 
         let mut browse = false;
+        let mut copy = false;
         let mut changed = false;
         card(ui, None, 0.0, |ui| {
             caps(ui, "GAME FOLDER", DIM);
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                let browse_width = 106.0;
-                let field = (ui.available_width() - browse_width - 10.0).max(140.0);
+                let browse_width = 96.0;
+                let copy_width = 66.0;
+                let field = (ui.available_width() - browse_width - copy_width - 18.0).max(120.0);
                 let response = ui.add_sized(
                     egui::vec2(field, 38.0),
                     egui::TextEdit::singleline(&mut self.path)
@@ -3606,6 +3964,19 @@ impl App {
                 }
                 if button(ui, "Browse…", Btn::Ghost, true, browse_width, 38.0).clicked() {
                     browse = true;
+                }
+                if button(
+                    ui,
+                    "Copy",
+                    Btn::Quiet,
+                    !self.path.trim().is_empty(),
+                    copy_width,
+                    38.0,
+                )
+                .on_hover_text("Copy this path")
+                .clicked()
+                {
+                    copy = true;
                 }
             });
             ui.add_space(8.0);
@@ -3687,6 +4058,34 @@ impl App {
                         }
                     }
                 }
+                if self.target.exists {
+                    hairline(ui, LINE);
+                    match launcher_exe(Path::new(self.path.trim()))
+                        .or_else(|| launcher_exe(&launcher_root(&self.path)))
+                    {
+                        Some(exe) => {
+                            row(
+                                ui,
+                                ORANGE,
+                                Tile::Num("3"),
+                                "Game exe",
+                                &format!("Play starts {exe} from this folder"),
+                                RowRight::Chip("found"),
+                            );
+                        }
+                        None => {
+                            row(
+                                ui,
+                                WARN,
+                                Tile::Bang,
+                                "Game exe",
+                                "No .exe in this folder — pick the folder your launcher starts the \
+                                 game from.",
+                                RowRight::None,
+                            );
+                        }
+                    }
+                }
             }
             ui.add_space(4.0);
             ui.label(
@@ -3727,6 +4126,13 @@ impl App {
             }
         });
 
+        if copy {
+            let path = self.path.trim().to_string();
+            if !path.is_empty() {
+                ui.ctx().output_mut(|out| out.copied_text = path.clone());
+                self.toast(ui.ctx(), "Path copied", path, MINT);
+            }
+        }
         if changed {
             self.refresh_target();
         }
@@ -4130,11 +4536,9 @@ impl App {
     fn page_mods(&mut self, ui: &mut egui::Ui) {
         self.page_head(ui, Some("Refresh"));
 
-        let hook = vicehook_present(&self.path);
         let ready = self.target.exists;
         let busy = self.busy();
         let mut request: Option<usize> = None;
-        let mut get_hook = false;
         let installed = self
             .mods
             .iter()
@@ -4151,16 +4555,80 @@ impl App {
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let dir = mods_dir(&self.path);
-                ui.label(body(format!("into {}", dir.display()), 11.0).color(DIM));
+                ui.label(body(format!("mods folder: {}", dir.display()), 11.0).color(DIM));
             });
         });
+        ui.add_space(6.0);
+        ui.label(
+            body(
+                "Next to the game exe, into mods\\ or into scripts\\ — wherever each author says. \
+                 Every download comes from the author's own GitHub release.",
+                11.0,
+            )
+            .color(DIM),
+        );
+        ui.add_space(GAP);
+        let mut install_hook = false;
+        let mut get_shv = false;
+        let mut get_dn = false;
+        for dep in [Dep::ViceHook, Dep::ScriptHookV, Dep::DotNet] {
+            if dep.present(&self.path) {
+                continue;
+            }
+            let count = MODS.iter().filter(|entry| entry.dep == dep).count();
+            if count == 0 {
+                continue;
+            }
+            let label = dep.label();
+            let text = if count == 1 {
+                format!("One mod needs {label} before it can run.")
+            } else {
+                format!("{count} mods need {label} before they can run.")
+            };
+            card(ui, Some(ORANGE), 0.0, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(body(text, 12.0).color(mix(TEXT, ORANGE, 0.25)));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        match dep {
+                            Dep::ViceHook => {
+                                install_hook = button(
+                                    ui,
+                                    "Install ViceHook",
+                                    Btn::Ghost,
+                                    ready && !busy,
+                                    0.0,
+                                    32.0,
+                                )
+                                .clicked();
+                            }
+                            Dep::ScriptHookV => {
+                                get_shv = button(ui, "Get ScriptHookV", Btn::Ghost, true, 0.0, 32.0)
+                                    .clicked();
+                            }
+                            _ => {
+                                get_dn = button(
+                                    ui,
+                                    "Get ScriptHookVDotNet",
+                                    Btn::Ghost,
+                                    true,
+                                    0.0,
+                                    32.0,
+                                )
+                                .clicked();
+                            }
+                        }
+                    });
+                });
+            });
+            ui.add_space(8.0);
+        }
         ui.add_space(GAP);
 
         card(ui, None, 0.0, |ui| {
             for (index, entry) in MODS.iter().enumerate() {
                 let state = &self.mods[index];
                 let phase = state.phase;
-                let blocked = entry.vicehook && !hook;
+                let blocked = entry.dep != Dep::Nothing && !entry.dep.present(&self.path);
                 let enabled = ready
                     && !busy
                     && phase != Phase::Working
@@ -4176,12 +4644,27 @@ impl App {
                             } else {
                                 format!("ready · {} opens it", entry.key)
                             },
-                            if blocked { " · needs ViceHook" } else { "" }
+                            if blocked {
+                                format!(" · needs {}", entry.dep.label())
+                            } else {
+                                String::new()
+                            }
                         ),
                         if blocked { WARN } else { MINT },
                     ),
                     Phase::Working => ("downloading…".to_string(), WARN),
-                    Phase::Done => ("installed".to_string(), MINT),
+                    Phase::Done => {
+                        let mut text = String::from("installed");
+                        if !state.version.is_empty() {
+                            text.push_str(" · ");
+                            text.push_str(&state.version);
+                        }
+                        if state.size > 0 {
+                            text.push_str(" · ");
+                            text.push_str(&mb(state.size));
+                        }
+                        (text, MINT)
+                    }
                     Phase::Failed => (short(&state.message), ERR),
                 };
                 let label = match phase {
@@ -4190,16 +4673,7 @@ impl App {
                     Phase::Working => "Working…",
                     _ => "Install",
                 };
-                let version = if state.version.is_empty() {
-                    String::new()
-                } else {
-                    format!("{} · {}", state.version, mb(state.size))
-                };
-                let note = if version.is_empty() {
-                    format!("by {} · {}", entry.author, entry.blurb)
-                } else {
-                    format!("by {} · {}", entry.author, version)
-                };
+                let note = format!("by {} · {}", entry.author, entry.blurb);
                 let texture = self.art.get(index).and_then(|slot| slot.as_ref());
                 if row(
                     ui,
@@ -4224,44 +4698,18 @@ impl App {
             }
         });
 
-        ui.add_space(GAP);
-        if hook {
-            card(ui, None, 0.0, |ui| {
-                ui.horizontal(|ui| {
-                    row(
-                        ui,
-                        GREEN_STEP,
-                        Tile::Tick,
-                        "ViceHook is in the mods folder",
-                        "The two mods that need it can install.",
-                        RowRight::None,
-                    );
-                });
-            });
-        } else {
-            card(ui, Some(ORANGE), 0.0, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        body(
-                            "Two mods need ViceHook 0.10+ in the mods folder.",
-                            12.0,
-                        )
-                        .color(mix(TEXT, ORANGE, 0.25)),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        get_hook = button(ui, "Install ViceHook", Btn::Ghost, ready && !busy, 0.0, 32.0)
-                            .clicked();
-                    });
-                });
-            });
-        }
-
         let ctx = ui.ctx().clone();
         if let Some(index) = request {
             self.install_mod(index, &ctx);
         }
-        if get_hook {
+        if install_hook {
             self.install_vicehook(&ctx);
+        }
+        if get_shv {
+            open_in_shell(SCRIPTHOOK_PAGE);
+        }
+        if get_dn {
+            open_in_shell(DOTNET_RELEASES);
         }
     }
 

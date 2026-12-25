@@ -3,6 +3,37 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.6.0] - 2026-12-25
+
+More mods, and a setup that says what it means.
+
+### Added
+- **Four more community mods**, all from their authors' own GitHub releases: Menyoo (F8, needs
+  ScriptHookV), Simple GangWar (B, needs ScriptHookVDotNet), Packfile Limit Adjuster and No Boundary
+  Limits. The Mods page now carries eight, each with its own thumbnail.
+- **Dependencies are checked, not assumed.** A mod row says `needs ScriptHookV` (or ViceHook, or
+  ScriptHookVDotNet) while that dependency is missing, and its Install button refuses rather than
+  writing a mod that cannot load. The page shows one banner per missing dependency, with a button
+  that installs ViceHook or opens the page for the other two.
+- **Where a mod lands now differs**, because the mods do: next to the game exe (`.asi` + its files,
+  with any file it replaces copied to `.bak` first), into `mods\`, or into `scripts\` for the
+  ScriptHookVDotNet scripts. A zip that wraps everything in one folder has that folder removed.
+- Setup names the game exe it found, copies the folder path with one button, and its notice can be
+  dismissed.
+
+### Fixed
+- **Texts that only made sense to the person who wrote them.** Every "step 1" is now "under Setup",
+  tooltips no longer say "browse on step 1", the mods page says `mods folder:` instead of a bare
+  path, the mod note is the description rather than a version only, and the installed chip carries
+  the version and size.
+- A row's title and note are trimmed with an ellipsis when a chip or a button sits at the right
+  edge, instead of running underneath it.
+- The Play page checks the game exe and the mods count in the same grid as the trainer, loader,
+  runtime and ViceHook, so a folder without an exe is visible before Play is pressed.
+
+The trainer's own code is unchanged: 1.6.0 is the setup, and the `.asi` version string simply
+follows it.
+
 ## [1.5.2] - 2026-12-25
 
 The setup is now a launcher rather than a wizard.
