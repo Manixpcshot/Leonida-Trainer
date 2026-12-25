@@ -30,7 +30,7 @@ MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 
 SS = 2  # render at 2x, shrink at the end
 
-W, H = 940, 640
+W, H = 1010, 700
 TOP_GRADIENT = (28, 33, 51)
 BOTTOM_GRADIENT = (11, 12, 17)
 ACCENT = (96, 156, 255)
@@ -44,8 +44,8 @@ BODY = (190, 197, 212)
 MUTED = (164, 172, 188)
 SLATE = (40, 47, 67)
 
-PAGE = (20.0, 134.0, 920.0, 566.0)   # central panel inner rect
-STEP_BAR = (20.0, 82.0, 920.0, 126.0)
+PAGE = (45.0, 150.0, 965.0, 626.0)   # the centred 920 px column of the central panel
+STEP_BAR = (45.0, 82.0, 965.0, 140.0)
 
 SIZES = {
     "heading": (21.0, True),
@@ -196,7 +196,7 @@ class Page:
     """A vertical cursor inside the central panel."""
 
     def __init__(self, sheet: Sheet, left: float = PAGE[0], right: float = PAGE[2],
-                 top: float = PAGE[1]) -> None:
+                 top: float = PAGE[1] + 62) -> None:
         self.s = sheet
         self.left = left
         self.right = right
@@ -248,9 +248,9 @@ def glass_button(sheet: Sheet, x: float, y: float, label: str, accent=None, heig
 def top_bar(sheet: Sheet, step: int) -> None:
     sheet.logo((20, 14, 54, 48))
     sheet.text("Leonida Trainer", 62, 12, "heading", TEXT, name="title")
-    sheet.text("setup v1.4.0", 62, 41, "small", MUTED, name="setup version")
-    x = 920.0
-    for label, accent in (("Update setup to v1.4.0", WARN), ("GitHub", None), ("Log", None)):
+    sheet.text("setup v1.4.1", 62, 41, "small", MUTED, name="setup version")
+    x = 965.0
+    for label, accent in (("Update setup to v1.4.1", WARN), ("GitHub", None), ("Log", None)):
         width = text_w(label, "button") + 28
         x -= width
         glass_button(sheet, x, 18, label, accent)
@@ -269,16 +269,30 @@ def top_bar(sheet: Sheet, step: int) -> None:
         color = ACCENT if active else (OK if index < step else MUTED)
         width = text_w(label, "button") + 28
         if active:
-            sheet.glass((x, STEP_BAR[1] + 8, x + width, STEP_BAR[3] - 8), radius=9, alpha=70,
-                        accent=ACCENT, shadow=False)
+            layer, d = sheet._layer()
+            d.rounded_rectangle((x * SS, (STEP_BAR[1] + 8) * SS, (x + width) * SS,
+                                 (STEP_BAR[1] + 42) * SS), radius=9 * SS, fill=(*ACCENT, 74))
+            sheet._flush(layer)
         sheet.text(label, x + 14, STEP_BAR[1] + 14, "button", color, name=f"step {label}")
         x += width + 8
 
+    # the progress line under the pills: track, then the accent fill for the steps already reached
+    line_y = STEP_BAR[1] + 48
+    layer, d = sheet._layer()
+    left, right = STEP_BAR[0] + 10, STEP_BAR[2] - 10
+    d.rounded_rectangle((left * SS, line_y * SS, right * SS, (line_y + 3) * SS), radius=2 * SS,
+                        fill=(255, 255, 255, 26))
+    done = step / 4
+    if done > 0:
+        d.rounded_rectangle((left * SS, line_y * SS, (left + (right - left) * done) * SS,
+                             (line_y + 3) * SS), radius=2 * SS, fill=(*ACCENT, 235))
+    sheet._flush(layer)
+
 
 def nav_bar(sheet: Sheet, status: str, step: int) -> None:
-    y = 582.0
-    sheet.text(status, 20, y + 9, "small", BODY, name="status")
-    x = 920.0
+    y = 642.0
+    sheet.text(status, PAGE[0], y + 9, "small", BODY, name="status")
+    x = 965.0
     next_label = "Close" if step == 4 else "Next  →"
     width = text_w(next_label, "button") + 28
     x -= width
@@ -385,14 +399,14 @@ def page_trainer(sheet: Sheet) -> None:
     for index, (title, sub, blurb, label, accent) in enumerate([
         (
             "Offline",
-            "trainer v1.4.0 inside this setup",
+            "trainer v1.4.1 inside this setup",
             "No internet needed and it works with whatever launcher version you run.",
             "Install offline build",
             ACCENT,
         ),
         (
             "Online",
-            "v1.4.0 · 1 MB",
+            "v1.4.1 · 1 MB",
             "Downloads the newest release zip from GitHub and unpacks the .asi for you.",
             "Download & install",
             TEAL,
@@ -412,7 +426,7 @@ def page_trainer(sheet: Sheet) -> None:
 
     box = (PAGE[0], p.y, PAGE[2], p.y + 44)
     sheet.glass(box, radius=12, alpha=10)
-    sheet.text("●  LeonidaTrainer.asi v1.4.0 is in this folder", box[0] + 16, box[1] + 15,
+    sheet.text("●  LeonidaTrainer.asi v1.4.1 is in this folder", box[0] + 16, box[1] + 15,
                "body", OK, name="installed line")
     sheet.text("In game: F7 opens the menu, F3 searches it, Ctrl+Shift+N toggles noclip.",
                PAGE[0], box[3] + 8, "small", MUTED, name="keys line")
@@ -465,23 +479,39 @@ def page_mods(sheet: Sheet) -> None:
 def page_done(sheet: Sheet) -> None:
     p = Page(sheet)
     p.heading("You are ready")
-    p.body("LeonidaTrainer.asi v1.4.0 is installed.")
-    p.body("1 community mod(s) installed.")
-    p.space(4)
+    p.body("Checked on disk just now, not remembered from an earlier page.")
+    p.space(2)
 
-    box = (PAGE[0], p.y, PAGE[2], p.y + 92)
+    rows = [
+        ("Trainer", "LeonidaTrainer.asi v1.4.1 · 700 KB", OK),
+        ("ASI loader", "dinput8.dll", OK),
+        ("Visual C++ runtime", "ready", OK),
+        ("ViceHook", "found", OK),
+        ("Community mods", "1 installed", OK),
+    ]
+    box = (PAGE[0], p.y, PAGE[2], p.y + 22 + len(rows) * 28)
+    sheet.glass(box, radius=12, alpha=12)
+    y = box[1] + 12
+    for label, value, color in rows:
+        sheet.text(label, box[0] + 18, y + 1, "body", TEXT, name=f"check {label}")
+        sheet.text(value, box[0] + 232, y + 1, "body", color, name=f"value {label}")
+        y += 28
+    p.y = box[3] + 12
+
+    box = (PAGE[0], p.y, PAGE[2], p.y + 108)
     sheet.glass(box, radius=14, alpha=12, accent=OK)
     sheet.text("In game", box[0] + 16, box[1] + 14, "strong", TEXT, name="in game title")
     sheet.text("Start the game through Vodka, then press F7 to open the trainer.",
                box[0] + 16, box[1] + 38, "body", BODY, name="in game line")
+    sheet.text("F3 searches the menu · Ctrl+Shift+N toggles noclip",
+               box[0] + 16, box[1] + 62, "small", BODY, name="keys line")
     sheet.text("Settings: %LOCALAPPDATA%\\Leonida Trainer\\LeonidaTrainer.ini",
-               box[0] + 16, box[1] + 62, "small", MUTED, name="settings line")
-    p.y = box[3] + 16
+               box[0] + 16, box[1] + 84, "small", MUTED, name="settings line")
+    p.y = box[3] + 14
 
     x = PAGE[0]
-    for label in ("Game folder", "Settings folder", "Mods folder"):
+    for label in ("Game folder", "Settings folder", "Mods folder", "Probe report", "Setup log"):
         x += glass_button(sheet, x, p.y, label, height=34) + 8
-    x += glass_button(sheet, x, p.y, "Probe report", height=34, enabled=False) + 8
 
 
 def main() -> None:

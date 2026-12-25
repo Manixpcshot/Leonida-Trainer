@@ -3,6 +3,35 @@
 All notable changes to Leonida Trainer. Entries below **1.0.0 (upstream 1.2.1)** describe the
 history of the VImenu project this build is derived from and are kept for reference.
 
+## [1.4.1] - 2026-12-20
+
+The setup gets a composition pass and, more importantly, stops being able to fail without saying why.
+
+### Fixed
+- **The setup needed the runtime it installs.** The release exe linked the Visual C++ runtime
+  dynamically, so on a Windows that had never had the redistributable it could not start — while
+  installing that redistributable is one of its own jobs. `.cargo/config.toml` now builds it with
+  `+crt-static`, so the exe is self-contained.
+- **A failure before the first frame was silent.** The setup is a windowless-subsystem app: if the
+  window could not open (no OpenGL 3 context, for example) it exited with nothing on screen. It now
+  writes the reason to `setup.log` and shows a message box with that path.
+- **A panic closed the window.** Release builds aborted; a panic in any page now leaves the window
+  open with an error panel, the panic text inline, and buttons for the log and the data folder.
+- The folder / Settings / mods / link buttons only knew `explorer` and `cmd start`, which are not there
+  under Wine. They now fall back to `xdg-open` and `open`.
+
+### Changed
+- **One axis for the whole window.** Header, step bar, page and footer share a centred 920 px column,
+  so nothing hugs the left edge on a wide window. The window opens at 1010×700, centred on the
+  monitor, with a 780×560 minimum.
+- **Step bar shows progress:** a thin line under the pills fills as the wizard advances.
+- **Last page is a check, not a paragraph.** It lists the trainer file (version and size, re-read from
+  disk), the ASI loader, the runtime, ViceHook and the mod count, so "is it actually installed?" is
+  answered on screen. A **Setup log** button was added next to the folder buttons.
+- Short pages sit towards the middle of the window instead of clinging to the top.
+- The folder page gained a "Where to look" card for the empty state (which folder a Vodka, Vise or
+  plain-ASI install lives in).
+
 ## [1.4.0] - 2026-12-20
 
 Four quick actions on the landing page, no label ever under a value, and a setup that is five small

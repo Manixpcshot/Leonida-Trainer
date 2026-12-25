@@ -183,6 +183,24 @@ While the menu is open, `Esc` only goes back in the menu and never reaches the g
 - **No menu:** check that your loader actually loads `LeonidaTrainer.asi` (it writes `%LOCALAPPDATA%\Leonida Trainer\LeonidaTrainer.ini` once the game window is up).
 - **`0x887A0005` (`DXGI_ERROR_DEVICE_REMOVED`):** the overlay releases its D3D12 resources and re-initializes when the game recreates its swap chain.
 
+### If the setup does not open
+
+The setup logs every start and every failure to `%LOCALAPPDATA%\Leonida Trainer\setup.log` — that file
+is the first place to look, and the **Setup log** button on the last page opens it.
+
+- **SmartScreen / antivirus:** the setup is not code-signed, so Windows may ask first ("More info" →
+  "Run anyway") or quarantine it. Every release also publishes `SHA256SUMS.txt` so you can check that
+  the file you downloaded is the one that was built.
+- **"The setup could not open its window":** the message box names the reason. It needs an OpenGL 3
+  context; a very old driver or a remote/RDP session without one is the usual cause.
+- **A page shows "The setup hit an error":** the window stays open, the page is skipped and the panic
+  text is in `setup.log` — nothing was half-written to the game folder by that frame.
+- **Built without the Visual C++ runtime:** the release setup is statically linked (`.cargo/config.toml`
+  sets `+crt-static`), so it runs on a fresh Windows that has never had the redistributable — which
+  matters, because installing that runtime is one of its jobs.
+- **Linux / Steam Deck through Wine:** the folder and link buttons fall back to `xdg-open`/`open` when
+  the Windows shells are not there.
+
 ## Building from source
 
 Requires Windows, Visual Studio 2022 or newer with the C++ workload, and CMake 3.20+. Only `Release | x64` is supported; it builds with `/W4` and warnings as errors.
