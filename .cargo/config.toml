@@ -1,0 +1,5 @@
+# The setup is the first thing a new player runs, sometimes on a Windows install that has never had the
+# Visual C++ runtime on it. A dynamically linked Rust exe would then fail before it can draw a window —
+# with the very runtime this setup is supposed to install. Static CRT removes that dependency.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

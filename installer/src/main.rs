@@ -825,14 +825,42 @@ fn write_vicehook(mods: &Path) -> Result<String, String> {
     Ok(format!("{} into {}", release.tag, mods.display()))
 }
 
+/// Opens a link or a file with whatever the machine has. Vodka runs the game through Wine/Proton, so a
+/// Windows-only "cmd start" would look like a dead button there; each step falls back to the next.
 fn open_in_shell(target: &str) {
-    let _ = std::process::Command::new("cmd")
-        .args(["/C", "start", "", target])
-        .spawn();
+    let attempts: [(&str, &[&str]); 4] = [
+        ("cmd", &["/C", "start", "", target]),
+        ("explorer", &[target]),
+        ("xdg-open", &[target]),
+        ("open", &[target]),
+    ];
+    for (program, args) in attempts {
+        if std::process::Command::new(program)
+            .args(args)
+            .spawn()
+            .is_ok()
+        {
+            return;
+        }
+    }
+    append_log(&format!("could not open {target} with anything on this system"));
 }
 
+/// Shows a folder in the file manager, with the same fallbacks as `open_in_shell`.
 fn reveal(path: &Path) {
-    let _ = std::process::Command::new("explorer").arg(path).spawn();
+    let text = path.display().to_string();
+    let attempts: [(&str, Vec<String>); 4] = [
+        ("explorer", vec![text.clone()]),
+        ("xdg-open", vec![text.clone()]),
+        ("open", vec![text.clone()]),
+        ("cmd", vec!["/C".into(), "start".into(), String::new(), text.clone()]),
+    ];
+    for (program, args) in attempts {
+        if std::process::Command::new(program).args(args).spawn().is_ok() {
+            return;
+        }
+    }
+    append_log(&format!("could not open {text} with anything on this system"));
 }
 
 // ---------------------------------------------------------------- app
@@ -861,6 +889,12 @@ struct App {
     fix_busy: bool,
     mods_checked: bool,
     release_asked: bool,
+    /// Set once the window has been centred on the monitor, so it only happens on the first frame.
+    centred: bool,
+    /// A panic inside the UI: the window stays open and shows this instead of closing without a word.
+    crashed: Option<String>,
+    /// Empty height left under the last page, used to sit short pages in the middle of the window.
+    slack: f32,
     rx: Receiver<Msg>,
     tx: Sender<Msg>,
 }
@@ -905,6 +939,9 @@ impl App {
             fix_busy: false,
             mods_checked: false,
             release_asked: false,
+            centred: false,
+            crashed: None,
+            slack: 0.0,
             rx,
             tx,
         };
@@ -1443,6 +1480,37 @@ impl App {
     }
 }
 
+// ---------------------------------------------------------------- layout
+
+/// Width of the wizard column. Wide windows keep this and centre it, so the page never stretches into
+/// one very long line, and narrow ones use whatever is there.
+const COLUMN: f32 = 920.0;
+
+/// Every band of the window (header, page, footer) goes through here, so they all share one axis.
+fn column(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let available = ui.available_width();
+    let width = available.min(COLUMN);
+    let pad = ((available - width) * 0.5).max(0.0);
+    ui.horizontal_top(|ui| {
+        ui.add_space(pad);
+        ui.vertical(|ui| {
+            ui.set_width(width);
+            add(ui);
+        });
+    });
+}
+
+/// The message of a caught panic, whatever type it was raised with.
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+    if let Some(text) = payload.downcast_ref::<&str>() {
+        (*text).to_string()
+    } else if let Some(text) = payload.downcast_ref::<String>() {
+        text.clone()
+    } else {
+        "a page panicked without a message".to_string()
+    }
+}
+
 // ---------------------------------------------------------------- look
 
 /// Deep navy → near black, with two soft accent glows so the glass panels have something to sit on.
@@ -1778,6 +1846,19 @@ impl App {
                     }
                 }
             });
+            // A thin progress line under the pills: how far through the wizard this run is.
+            ui.add_space(7.0);
+            let width = ui.available_width();
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 3.0), egui::Sense::hover());
+            let span = (steps.len() - 1).max(1) as f32;
+            let done = self.step.index() as f32 / span;
+            let painter = ui.painter();
+            painter.rect_filled(rect, 2.0, glass(26));
+            painter.rect_filled(
+                egui::Rect::from_min_max(rect.min, egui::pos2(rect.left() + rect.width() * done, rect.max.y)),
+                2.0,
+                ACCENT.gamma_multiply(0.8),
+            );
         });
         if let Some(step) = jump {
             self.step = step;
@@ -1879,6 +1960,20 @@ impl App {
                     ));
                 }
             }
+        }
+
+        if !self.target.exists {
+            ui.add_space(10.0);
+            glass_frame(None, 10, 14.0).show(ui, |ui| {
+                ui.label(strong("Where to look", 14.0));
+                for line in [
+                    "Vodka — the folder you pointed Vodka at; it holds the game exe.",
+                    "Vise — the Vise folder, the one with vise_core*.dll.",
+                    "MiniXS, Larp or a plain ASI setup — the folder with dinput8.dll next to the exe.",
+                ] {
+                    ui.label(RichText::new(line).small().color(BODY));
+                }
+            });
         }
 
         ui.add_space(12.0);
@@ -2304,8 +2399,13 @@ impl App {
     // ------------------------------------------------------------ step 5: done
 
     fn step_done(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("You are ready").heading());
         let trainer = installed_version(&self.path);
+        let asi = Path::new(self.path.trim()).join("LeonidaTrainer.asi");
+        let asi_size = std::fs::metadata(&asi).map(|meta| meta.len()).unwrap_or(0);
+        // A real .asi is hundreds of kilobytes; anything smaller is a failed or empty write.
+        let trainer_ready = asi_size > 50_000;
+        let loader = self.target.loader;
+        let hook = vicehook_present(&self.path);
         let installed_mods = self
             .mods
             .iter()
@@ -2313,26 +2413,90 @@ impl App {
             .filter(|(state, _)| state.phase == Phase::Done)
             .count();
 
-        ui.label(
-            RichText::new(match &trainer {
-                Some(version) if !version.is_empty() => {
-                    format!("LeonidaTrainer.asi v{version} is installed.")
-                }
-                _ => "The trainer is not installed yet — go back to step 3.".to_string(),
-            })
-            .color(BODY),
+        Self::page_head(
+            ui,
+            if trainer_ready { "You are ready" } else { "Almost there" },
+            if trainer_ready {
+                "Checked on disk just now, not remembered from an earlier page."
+            } else {
+                "The trainer is not in the folder yet — step 3 installs it."
+            },
         );
-        if installed_mods > 0 {
-            ui.label(
-                RichText::new(format!("{installed_mods} community mod(s) installed."))
-                    .color(BODY),
-            );
-        }
 
-        ui.add_space(8.0);
+        glass_frame(None, 12, 16.0).show(ui, |ui| {
+            egui::Grid::new("final-check")
+                .num_columns(2)
+                .spacing([18.0, 9.0])
+                .show(ui, |ui| {
+                    let row = |ui: &mut egui::Ui, label: &str, ok: bool, text: String| {
+                        ui.label(label);
+                        ui.label(coloured(ok, text, if ok { OK } else { WARN }, false));
+                        ui.end_row();
+                    };
+                    row(
+                        ui,
+                        "Trainer",
+                        trainer_ready,
+                        match (&trainer, trainer_ready) {
+                            (Some(version), true) if !version.is_empty() => format!(
+                                "LeonidaTrainer.asi v{version} · {}",
+                                mb(asi_size)
+                            ),
+                            (_, true) => format!("LeonidaTrainer.asi · {}", mb(asi_size)),
+                            _ => "not installed yet · step 3".to_string(),
+                        },
+                    );
+                    row(
+                        ui,
+                        "ASI loader",
+                        loader.is_some(),
+                        match loader {
+                            Some(name) => name.to_string(),
+                            None => "missing · step 2".to_string(),
+                        },
+                    );
+                    row(
+                        ui,
+                        "Visual C++ runtime",
+                        self.prereq == Some(true),
+                        match self.prereq {
+                            Some(true) => "ready".to_string(),
+                            Some(false) => "missing · step 2".to_string(),
+                            None => "not checked".to_string(),
+                        },
+                    );
+                    row(
+                        ui,
+                        "ViceHook",
+                        hook,
+                        if hook {
+                            "found".to_string()
+                        } else {
+                            "not found · only two mods need it".to_string()
+                        },
+                    );
+                    row(
+                        ui,
+                        "Community mods",
+                        true,
+                        match installed_mods {
+                            0 => "none installed · optional".to_string(),
+                            1 => "1 installed".to_string(),
+                            count => format!("{count} installed"),
+                        },
+                    );
+                });
+        });
+
+        ui.add_space(10.0);
         glass_frame(Some(OK), 12, 16.0).show(ui, |ui| {
             ui.label(strong("In game", 15.0));
             ui.label("Start the game through Vodka, then press F7 to open the trainer.");
+            ui.label(
+                RichText::new("F3 searches the menu · Ctrl+Shift+N toggles noclip")
+                    .small()
+                    .color(BODY),
+            );
             ui.label(
                 RichText::new("Settings: %LOCALAPPDATA%\\Leonida Trainer\\LeonidaTrainer.ini")
                     .small()
@@ -2364,6 +2528,9 @@ impl App {
             let has_report = report.is_file();
             if glass_button(ui, "Probe report", None, has_report) {
                 reveal(&report);
+            }
+            if glass_button(ui, "Setup log", None, true) {
+                reveal(&data_dir().join("setup.log"));
             }
         });
     }
@@ -2516,24 +2683,55 @@ impl eframe::App for App {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain(ctx);
+        if self.crashed.is_some() {
+            self.crashed_panel(ctx);
+            return;
+        }
+        // A panic in one page used to take the whole window down without a word (release builds abort).
+        // Now it is caught, written to setup.log and shown, and the window stays open.
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.drive(ctx)));
+        if let Err(payload) = outcome {
+            let text = panic_text(payload.as_ref());
+            append_log(&format!("ui panic: {text}"));
+            self.crashed = Some(text);
+            ctx.request_repaint();
+        }
+    }
+}
+
+impl App {
+    /// One frame of the wizard: background, header, page, footer.
+    fn drive(&mut self, ctx: &egui::Context) {
+        if !self.centred {
+            self.centred = true;
+            // egui cannot centre the window for us; ask for the position once the monitor size is known.
+            if let Some(size) = ctx.input(|i| i.viewport().monitor_size) {
+                let window = egui::vec2(1010.0, 700.0);
+                let x = ((size.x - window.x) * 0.5).max(0.0);
+                let y = ((size.y - window.y) * 0.5).max(0.0);
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, y)));
+            }
+        }
         paint_background(ctx);
 
         egui::TopBottomPanel::top("header")
             .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(20.0, 12.0)))
             .show(ctx, |ui| {
-                self.header(ui);
-                ui.add_space(8.0);
-                self.step_bar(ui);
+                column(ui, |ui| {
+                    self.header(ui);
+                    ui.add_space(8.0);
+                    self.step_bar(ui);
+                });
             });
 
         egui::TopBottomPanel::bottom("nav")
             .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(20.0, 10.0)))
-            .show(ctx, |ui| self.nav_bar(ui));
+            .show(ctx, |ui| column(ui, |ui| self.nav_bar(ui)));
 
         if self.show_log {
             egui::TopBottomPanel::bottom("log")
                 .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(20.0, 6.0)))
-                .show(ctx, |ui| self.log_panel(ui));
+                .show(ctx, |ui| column(ui, |ui| self.log_panel(ui)));
         }
 
         egui::CentralPanel::default()
@@ -2542,16 +2740,69 @@ impl eframe::App for App {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        ui.set_max_width(880.0);
-                        match self.step {
-                            Step::Folder => self.step_folder(ui),
-                            Step::Checks => self.step_checks(ui),
-                            Step::Trainer => self.step_trainer(ui),
-                            Step::Mods => self.step_mods(ui),
-                            Step::Done => self.step_done(ui),
-                        }
-                        ui.add_space(10.0);
+                        column(ui, |ui| {
+                            self.page(ui);
+                            ui.add_space(12.0);
+                        });
                     });
+            });
+    }
+
+    /// Draws the current page. A page that is shorter than the window is nudged towards the middle
+    /// instead of clinging to the top with a hand's width of empty window under it.
+    fn page(&mut self, ui: &mut egui::Ui) {
+        let available = ui.available_height();
+        let offset = (self.slack * 0.35).clamp(0.0, 120.0);
+        if offset > 0.5 {
+            ui.add_space(offset);
+        }
+        let start = ui.cursor().top();
+        match self.step {
+            Step::Folder => self.step_folder(ui),
+            Step::Checks => self.step_checks(ui),
+            Step::Trainer => self.step_trainer(ui),
+            Step::Mods => self.step_mods(ui),
+            Step::Done => self.step_done(ui),
+        }
+        self.slack = available - offset - (ui.cursor().top() - start);
+    }
+
+    /// Shown instead of the wizard when a page panicked: the window stays open, the log has the details.
+    fn crashed_panel(&mut self, ctx: &egui::Context) {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(20.0, 18.0)))
+            .show(ctx, |ui| {
+                column(ui, |ui| {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("The setup hit an error").heading().color(ERR));
+                    ui.label(
+                        RichText::new(
+                            "The window is still open and nothing was written to your game folder by this \
+                             frame. The full text is in setup.log.",
+                        )
+                        .color(BODY),
+                    );
+                    if let Some(message) = self.crashed.clone() {
+                        ui.add_space(6.0);
+                        glass_frame(None, 12, 12.0).show(ui, |ui| {
+                            ui.label(RichText::new(message).monospace().small().color(DIM));
+                        });
+                    }
+                    ui.add_space(12.0);
+                    ui.horizontal(|ui| {
+                        if glass_button(ui, "Open setup log", None, true) {
+                            reveal(&data_dir().join("setup.log"));
+                        }
+                        if glass_button(ui, "Open data folder", None, true) {
+                            let dir = data_dir();
+                            let _ = std::fs::create_dir_all(&dir);
+                            reveal(&dir);
+                        }
+                        if glass_button(ui, "Close", Some(ACCENT), true) {
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                    });
+                });
             });
     }
 }
@@ -2575,19 +2826,68 @@ fn main() -> eframe::Result {
         }
     });
     let mut viewport = egui::ViewportBuilder::default()
-        .with_inner_size([940.0, 640.0])
-        .with_min_inner_size([680.0, 520.0])
+        .with_inner_size([1010.0, 700.0])
+        .with_min_inner_size([780.0, 560.0])
         .with_title("Leonida Trainer setup")
         .with_resizable(true);
     if let Some(icon) = icon {
         viewport = viewport.with_icon(icon);
     }
-    eframe::run_native(
+    append_log("opening the window");
+    let result = eframe::run_native(
         "Leonida Trainer setup",
         eframe::NativeOptions {
             viewport,
             ..Default::default()
         },
         Box::new(|cc| Ok(Box::new(App::new(cc)))),
-    )
+    );
+    if let Err(error) = &result {
+        append_log(&format!("the window could not open: {error}"));
+        show_error(
+            "Leonida Trainer setup could not open its window",
+            &format!(
+                "{error}\n\nThis usually means the graphics driver does not give the setup an OpenGL 3 \
+                 context. The log has the details:\n{}",
+                data_dir().join("setup.log").display()
+            ),
+        );
+    }
+    result
+}
+
+/// A blocking message box. The setup has no console (`windows_subsystem = "windows"`), so without this a
+/// failure before the first frame would look like a file that does not run at all.
+#[cfg(windows)]
+#[link(name = "user32")]
+extern "system" {
+    fn MessageBoxW(
+        hwnd: *mut core::ffi::c_void,
+        text: *const u16,
+        caption: *const u16,
+        kind: u32,
+    ) -> i32;
+}
+
+fn show_error(title: &str, text: &str) {
+    append_log(&format!("{title}: {text}"));
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        let wide = |value: &str| -> Vec<u16> {
+            std::ffi::OsStr::new(value)
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect()
+        };
+        let (text, title) = (wide(text), wide(title));
+        // 0x10 = MB_ICONERROR, 0x0 = MB_OK
+        unsafe {
+            MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), 0x10);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        eprintln!("{title}: {text}");
+    }
 }
